@@ -22,6 +22,10 @@ android {
 
 dependencies {
     api(project(":core:model"))
-    implementation(project(":core:common"))
+    // DoodleFlowException is thrown by use cases in this module, so it must be on consumers' compile classpath.
+    api(project(":core:common"))
     api(libs.kotlinx.coroutines.core)
+
+    testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.coroutines.test)
 }
