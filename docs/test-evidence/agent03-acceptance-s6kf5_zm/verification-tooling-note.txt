@@ -1,0 +1,1 @@
+One source-membership diagnostic initially failed from shell quoting (SyntaxError); corrected as_posix command succeeded. No product failure.

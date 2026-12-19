@@ -1,0 +1,74 @@
+[
+  {
+    "id": "S1",
+    "criterion": "Sole-source 3/7/15/25 pricing and project-priced canonical entry",
+    "evidence": "TokenPricingTest exactCostsArePreserved/estimateDelegatesToTokenPricing; TokenUseCases.kt:20,50; DrawingExecutionUseCases.kt:142",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S2",
+    "criterion": "Thin canonical Reserved/Replayed/Conflict/Insufficient and commit/release/cancellation wrappers; explicit sweeps only",
+    "evidence": "TokenPricingTest; TokenUseCases.kt:36-85",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S3",
+    "criterion": "Invalid images do not reach image engine; empty result rejected; cancellation and unexpected exception propagate unchanged",
+    "evidence": "EditorAndImageUseCasesTest; ImageProcessingUseCases.kt:74-84 direct invocation/no catch",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S4",
+    "criterion": "Template query AND category; authored style and stored ratio preserved",
+    "evidence": "EditorAndImageUseCasesTest; LibraryViewModelTest; EditorViewModelTest templateSelectionUsesStoredRatioStyleAndExplicitSaveWithoutExecution",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S5",
+    "criterion": "Preview independent of calibration/permission, without token or execution-engine movement",
+    "evidence": "EditorAndImageUseCasesTest templateMissingDrawingIsExplicitAndPreviewNeedsNoCalibration; EditorViewModelTest previewWorksBeforeCalibrationAndPermissions; EditorUseCases.kt:95-125",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S6",
+    "criterion": "Direct metadata/stroke restoration and not-found; explicit save; no fabricated dimensions or restored speed",
+    "evidence": "EditorAndImageUseCasesTest directProjectNotFoundAndMetadataStrokeRoundtrip; EditorViewModelTest loadProjectReloadsStoredStrokesAndNotFoundIsExplicit/saveIsExplicitAndRetryPreservesValidPreviewAndCurrentPreferences",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S7",
+    "criterion": "StateFlow/events and one-shot queued effects",
+    "evidence": "Seven suites case manifest; HomeViewModel.kt:36-40; LibraryViewModel.kt:42-46; EditorViewModel.kt:69-75; SettingsViewModel.kt:34-38",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S8",
+    "criterion": "Collector replacement/retry/error preservation",
+    "evidence": "HomeViewModelTest retryKeepsOneCollectorAndQueuedSelectionEffect; LibraryViewModelTest categoryChangeReplacesTheSubscriptionInsteadOfAddingOne/errorsSurviveQueryAndRetryRetainsFiltersWithOneCollector; SettingsViewModelTest balanceUpdatesCannotEraseCalibrationErrorAndRefreshReplacesCollector",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S9",
+    "criterion": "Settings stale validation and Editor stale success/error cancellation",
+    "evidence": "SettingsViewModelTest supersededValidationCannotPublishStaleSuccess; EditorViewModelTest supersededProcessingSuccessAndFailureCannotOverwriteNewSource/supersededTemplateValidationCannotOverwriteImageSelection",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S10",
+    "criterion": "Process/load/save/preview and gated execution have zero token/execution-engine movement",
+    "evidence": "EditorViewModelTest; ExecutionUseCasesTest; EditorViewModel.kt:87-89,286-306,334-399",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S11",
+    "criterion": "ExecuteDrawing intentionally Unavailable; ConfirmExecution preserves preview; Stop/Cancel never control an ambiguous global run",
+    "evidence": "ExecutionUseCasesTest; EditorViewModelTest confirmFailsClosedWithZeroTokenMovementAndKeepsPreview/stopAndCancelDoNotControlAnAmbiguousGlobalRun/unrelatedGlobalEngineFailureCannotOverwritePreview; DrawingExecutionUseCases.kt:129-145",
+    "result": "PASS (standalone logic scope only)"
+  },
+  {
+    "id": "S12",
+    "criterion": "Preflight cannot report Ready without live domain overlay readiness",
+    "evidence": "ExecutionUseCasesTest preflightChecksLiveDispatcherAffordabilityAndReportsOverlayContractGate; DrawingExecutionUseCases.kt:85-91",
+    "result": "PASS (standalone logic scope only)"
+  }
+]

@@ -1,0 +1,40 @@
+{
+  "head_unchanged": true,
+  "index_unchanged": true,
+  "tracked_input_count": 85,
+  "changed_files": [
+    {
+      "path": "core\\designsystem\\build.gradle.kts",
+      "before": "fbc54e6b59c04d6639e661381db8a9d4ec25fc930465d97480268e5266362e64",
+      "after": "6201a72011b33621614d4beabe61f93b67a77ee3af488b29c0cbcf509711358f"
+    },
+    {
+      "path": "core\\domain\\build.gradle.kts",
+      "before": "5af9d7f8f1fa45cd0c6718db5462aff605dc5830ebee07bd886b099f0ed81661",
+      "after": "dddfb6e08f3441ee69f6e1a5cd2dfaa2e747239a9eea09ccc17aa3e700577cae"
+    }
+  ],
+  "compiled_input_count": 68,
+  "compiled_input_mismatches": [],
+  "integration_input_mismatches": [
+    "scripts\\verify_module_dependencies.py"
+  ],
+  "source_membership_vs_pre_run": {
+    "domain-main": {
+      "added": [],
+      "removed": []
+    },
+    "domain-tests": {
+      "added": [],
+      "removed": []
+    },
+    "vm-main": {
+      "added": [],
+      "removed": []
+    },
+    "vm-tests": {
+      "added": [],
+      "removed": []
+    }
+  }
+}

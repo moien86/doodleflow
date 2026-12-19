@@ -1,0 +1,20 @@
+{
+  "matches": [
+    {
+      "path": "core\\domain\\build.gradle.kts",
+      "line": 27,
+      "text": "<<<<<<< HEAD"
+    },
+    {
+      "path": "core\\domain\\build.gradle.kts",
+      "line": 35,
+      "text": "======="
+    },
+    {
+      "path": "core\\domain\\build.gradle.kts",
+      "line": 42,
+      "text": ">>>>>>> a06cb0ce3ce6e51f3e418e5b1967e9bd783bb068bbef3088fe22b8d5b5a53b63"
+    }
+  ],
+  "committed_domain_build": "plugins {\n    alias(libs.plugins.android.library)\n    alias(libs.plugins.kotlin.android)\n}\n\nandroid {\n    namespace = \"com.doodleflow.core.domain\"\n    compileSdk = libs.versions.compileSdk.get().toInt()\n\n    defaultConfig {\n        minSdk = libs.versions.minSdk.get().toInt()\n    }\n\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n    kotlinOptions {\n        jvmTarget = \"17\"\n    }\n}\n\ndependencies {\n    // Both are api: models appear in every signature, and DoodleFlowException plus the permission\n    // helpers are part of what features and engines must be able to reference.\n    api(project(\":core:model\"))\n<<<<<<< HEAD\n    api(project(\":core:common\"))\n    api(libs.kotlinx.coroutines.core)\n\n    testImplementation(libs.kotlin.test)\n    testImplementation(libs.junit)\n    testImplementation(libs.kotlinx.coroutines.test)\n    testImplementation(libs.truth)\n=======\n    // DoodleFlowException is thrown by use cases in this module, so it must be on consumers' compile classpath.\n    api(project(\":core:common\"))\n    api(libs.kotlinx.coroutines.core)\n\n    testImplementation(kotlin(\"test\"))\n    testImplementation(libs.kotlinx.coroutines.test)\n>>>>>>> a06cb0ce3ce6e51f3e418e5b1967e9bd783bb068bbef3088fe22b8d5b5a53b63\n}\n"
+}

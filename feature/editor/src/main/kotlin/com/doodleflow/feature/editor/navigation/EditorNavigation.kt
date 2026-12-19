@@ -1,13 +1,35 @@
 package com.doodleflow.feature.editor.navigation
 
-import androidx.compose.material3.Text
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.doodleflow.core.common.navigation.DoodleFlowRoutes
+import com.doodleflow.feature.editor.ui.EditorScreen
 
 const val EDITOR_ROUTE = DoodleFlowRoutes.EDITOR
 
-/** Entry point wired by :app. Replace the placeholder body; keep the function name and route constant. */
-fun NavGraphBuilder.editorScreen() {
-    composable(EDITOR_ROUTE) { Text("Editor (placeholder)") }
+fun NavGraphBuilder.editorScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
+    composable(
+        route = DoodleFlowRoutes.EDITOR_PATTERN,
+        arguments = listOf(
+            navArgument(DoodleFlowRoutes.ARG_TEMPLATE_ID) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+            navArgument(DoodleFlowRoutes.ARG_PROJECT_ID) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
+        ),
+    ) { entry ->
+        EditorScreen(
+            onNavigate = onNavigate,
+            onBack = onBack,
+            templateId = entry.arguments?.getString(DoodleFlowRoutes.ARG_TEMPLATE_ID),
+            projectId = entry.arguments?.getString(DoodleFlowRoutes.ARG_PROJECT_ID),
+        )
+    }
 }

@@ -1,13 +1,12 @@
 package com.doodleflow.feature.settings.navigation
 
-import androidx.compose.material3.Text
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.doodleflow.core.common.navigation.DoodleFlowRoutes
+import com.doodleflow.feature.settings.ui.SettingsScreen
 
 const val SETTINGS_ROUTE = DoodleFlowRoutes.SETTINGS
 
-/** Entry point wired by :app. Replace the placeholder body; keep the function name and route constant. */
-fun NavGraphBuilder.settingsScreen() {
-    composable(SETTINGS_ROUTE) { Text("Settings (placeholder)") }
+fun NavGraphBuilder.settingsScreen(onNavigate: (String) -> Unit = {}) {
+    composable(SETTINGS_ROUTE) { SettingsScreen(onNavigate) }
 }

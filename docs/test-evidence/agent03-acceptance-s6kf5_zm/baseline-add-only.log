@@ -1,0 +1,26 @@
+git -C 'C:\Users\new\Documents\GitHub\doodleflow' diff --name-status ee0c906 HEAD -- core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/calibration/CalibrationUseCases.kt core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/editor/EditorUseCases.kt core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/execution/DrawingExecutionUseCases.kt core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/image/ImageProcessingUseCases.kt core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/projects/ProjectUseCases.kt core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/templates/TemplateUseCases.kt core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/tokens/TokenUseCases.kt core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/EditorAndImageUseCasesTest.kt core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/ExecutionUseCasesTest.kt core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/Fakes.kt core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/TokenPricingTest.kt feature/editor/src/main/kotlin/com/doodleflow/feature/editor/viewmodel/EditorUiState.kt feature/editor/src/main/kotlin/com/doodleflow/feature/editor/viewmodel/EditorViewModel.kt feature/editor/src/test/kotlin/com/doodleflow/feature/editor/viewmodel/EditorViewModelTest.kt feature/home/src/main/kotlin/com/doodleflow/feature/home/viewmodel/HomeUiState.kt feature/home/src/main/kotlin/com/doodleflow/feature/home/viewmodel/HomeViewModel.kt feature/home/src/test/kotlin/com/doodleflow/feature/home/viewmodel/HomeViewModelTest.kt feature/library/src/main/kotlin/com/doodleflow/feature/library/viewmodel/LibraryUiState.kt feature/library/src/main/kotlin/com/doodleflow/feature/library/viewmodel/LibraryViewModel.kt feature/library/src/test/kotlin/com/doodleflow/feature/library/viewmodel/LibraryViewModelTest.kt feature/settings/src/main/kotlin/com/doodleflow/feature/settings/viewmodel/SettingsUiState.kt feature/settings/src/main/kotlin/com/doodleflow/feature/settings/viewmodel/SettingsViewModel.kt feature/settings/src/test/kotlin/com/doodleflow/feature/settings/viewmodel/SettingsViewModelTest.kt
+A	core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/calibration/CalibrationUseCases.kt
+A	core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/editor/EditorUseCases.kt
+A	core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/execution/DrawingExecutionUseCases.kt
+A	core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/image/ImageProcessingUseCases.kt
+A	core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/projects/ProjectUseCases.kt
+A	core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/templates/TemplateUseCases.kt
+A	core/domain/src/main/kotlin/com/doodleflow/core/domain/usecase/tokens/TokenUseCases.kt
+A	core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/EditorAndImageUseCasesTest.kt
+A	core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/ExecutionUseCasesTest.kt
+A	core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/Fakes.kt
+A	core/domain/src/test/kotlin/com/doodleflow/core/domain/usecase/TokenPricingTest.kt
+A	feature/editor/src/main/kotlin/com/doodleflow/feature/editor/viewmodel/EditorUiState.kt
+A	feature/editor/src/main/kotlin/com/doodleflow/feature/editor/viewmodel/EditorViewModel.kt
+A	feature/editor/src/test/kotlin/com/doodleflow/feature/editor/viewmodel/EditorViewModelTest.kt
+A	feature/home/src/main/kotlin/com/doodleflow/feature/home/viewmodel/HomeUiState.kt
+A	feature/home/src/main/kotlin/com/doodleflow/feature/home/viewmodel/HomeViewModel.kt
+A	feature/home/src/test/kotlin/com/doodleflow/feature/home/viewmodel/HomeViewModelTest.kt
+A	feature/library/src/main/kotlin/com/doodleflow/feature/library/viewmodel/LibraryUiState.kt
+A	feature/library/src/main/kotlin/com/doodleflow/feature/library/viewmodel/LibraryViewModel.kt
+A	feature/library/src/test/kotlin/com/doodleflow/feature/library/viewmodel/LibraryViewModelTest.kt
+A	feature/settings/src/main/kotlin/com/doodleflow/feature/settings/viewmodel/SettingsUiState.kt
+A	feature/settings/src/main/kotlin/com/doodleflow/feature/settings/viewmodel/SettingsViewModel.kt
+A	feature/settings/src/test/kotlin/com/doodleflow/feature/settings/viewmodel/SettingsViewModelTest.kt
+
+exit=0

@@ -39,6 +39,8 @@ for mod in ALLOWED:
         errors.append(f"{mod}: missing build.gradle.kts")
         continue
     text = path.read_text(encoding="utf-8")
+    if re.search(r'^(?:<{7}(?: .*)?|={7}|>{7}(?: .*)?)$', text, re.M):
+        errors.append(f"{mod}: unresolved merge markers in build.gradle.kts")
     deps = set(re.findall(r'project\("(:[^"]+)"\)', text))
     graph[mod] = deps
     allowed = ALLOWED[mod]
