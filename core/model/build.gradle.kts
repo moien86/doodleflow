@@ -19,3 +19,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+}

@@ -1,3 +1,7 @@
 package com.doodleflow.core.model
 
-enum class DrawingCategory { COUPLES, FAMILY, ANIMALS, NATURE, SYMBOLS, CUSTOM }
+/**
+ * Catalogue sections of the template library.
+ * User-supplied artwork is not a category: it is a [DrawingProject] sourced from [ProjectSource.Image].
+ */
+enum class DrawingCategory { COUPLES, FAMILY, CUTE_DOODLES, PORTRAITS, ROMANTIC, MINIMAL, SEASONAL }
