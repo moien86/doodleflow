@@ -34,6 +34,10 @@ sealed interface HomeUiState {
 sealed interface HomeEvent {
     data object Retry : HomeEvent
     data object MessageShown : HomeEvent
+    data class ProjectSelected(val projectId: String) : HomeEvent
+    data class TemplateSelected(val templateId: String) : HomeEvent
+    data object NewDrawing : HomeEvent
+    data object OpenLibrary : HomeEvent
 }
 
 sealed interface HomeEffect {

@@ -39,9 +39,17 @@ every binding without edits to `:app`.
 
 ## Running a draw (Dev 3 — the only correct order)
 
+Complete the broad recovery sweep once in the process-startup coordinator, before any run may start:
+
 ```kotlin
-// 0. once per process, before anything else touches tokens
 repository.releasePendingReservations()
+```
+
+Do not repeat it for a new draw or Activity/ViewModel recreation: it releases live holds too. Every draw
+waits for that startup barrier; the per-attempt sequence uses only stale expiry:
+
+```kotlin
+repository.expireStaleReservations(nowMillis)
 
 // 1. preflight, immediately before money moves — not before the preview
 calibrationManager.validateCalibration() || return NotReady

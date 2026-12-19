@@ -2,6 +2,7 @@ package com.doodleflow.feature.settings.viewmodel
 
 import com.doodleflow.core.model.OverlayCalibration
 import com.doodleflow.core.model.TokenBalance
+import com.doodleflow.core.domain.access.AccessibilityStatus
 
 data class SettingsUiState(
     val balance: TokenBalance? = null,
@@ -10,6 +11,9 @@ data class SettingsUiState(
     val calibrationValid: Boolean? = null,
     val isLoading: Boolean = true,
     val error: String? = null,
+    val accessibilityStatus: AccessibilityStatus? = null,
+    /** Unknown: the frozen domain contract cannot observe overlay permission. */
+    val overlayReady: Boolean? = null,
 )
 
 sealed interface SettingsEvent {

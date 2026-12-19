@@ -12,12 +12,9 @@ import com.doodleflow.core.domain.usecase.editor.EditorValidationError
 import com.doodleflow.core.domain.usecase.editor.PrepareEditorPreviewUseCase
 import com.doodleflow.core.domain.usecase.editor.ValidateEditorInputUseCase
 import com.doodleflow.core.domain.usecase.execution.ExecuteDrawingUseCase
-import com.doodleflow.core.domain.usecase.execution.ExecutionOutcome
 import com.doodleflow.core.domain.usecase.execution.ExecutionPreflightUseCase
 import com.doodleflow.core.domain.usecase.execution.ObserveDrawingProgressUseCase
 import com.doodleflow.core.domain.usecase.execution.PauseDrawingUseCase
-import com.doodleflow.core.domain.usecase.execution.PreflightFailure
-import com.doodleflow.core.domain.usecase.execution.PreflightResult
 import com.doodleflow.core.domain.usecase.execution.ResumeDrawingUseCase
 import com.doodleflow.core.domain.usecase.execution.StopDrawingUseCase
 import com.doodleflow.core.domain.usecase.projects.CreateProjectUseCase
@@ -25,12 +22,13 @@ import com.doodleflow.core.domain.usecase.projects.SaveDrawingResultUseCase
 import com.doodleflow.core.domain.usecase.tokens.EstimateTokenCostUseCase
 import com.doodleflow.core.domain.usecase.tokens.ObserveTokenBalanceUseCase
 import com.doodleflow.core.model.DrawingComplexity
-import com.doodleflow.core.model.DrawingConfiguration
-import com.doodleflow.core.model.DrawingProgress
 import com.doodleflow.core.model.ImageInput
-import com.doodleflow.core.model.OverlayCalibration
-import com.doodleflow.core.model.ProcessedDrawing
 import com.doodleflow.core.model.ProcessingConfiguration
+import com.doodleflow.core.model.ProjectSource
+import com.doodleflow.core.domain.usecase.projects.LoadProjectUseCase
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -40,17 +38,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Editor orchestration: select -> configure -> process -> preview -> confirm -> execute.
- *
- * Business rules live in the use cases; this class only sequences them and maps results to
- * [EditorUiState]. Tokens are charged only inside [onEvent] for [EditorEvent.ConfirmExecution],
- * which the UI must send only after the user presses the explicit confirm button. Nothing here
- * sends an Instagram message; execution is performed by the drawing engine/overlay only.
+ * Editor orchestration: select/load -> configure -> process -> preview -> explicit save.
+ * Business rules live in use cases. Execute and global-run controls fail closed until durable
+ * attempt persistence and run attribution are available. No tokens move in this ViewModel.
+ * Constructor dependencies are retained for compatibility with existing entry points.
  */
 @HiltViewModel
 class EditorViewModel @Inject constructor(
@@ -79,30 +74,19 @@ class EditorViewModel @Inject constructor(
     private val _effects = Channel<EditorEffect>(Channel.BUFFERED)
     val effects: Flow<EditorEffect> = _effects.receiveAsFlow()
 
-    private var calibration: OverlayCalibration? = null
     private var tokenJob: Job? = null
     private var processJob: Job? = null
-    private var executionJob: Job? = null
-    private var progressJob: Job? = null
-
-    /**
-     * Stable operation reference for the token charge. Chosen once per confirmed preview and
-     * reused for any retry of the same operation, so the idempotent consume can never charge
-     * twice. Reset only when a new preview is prepared.
-     */
-    private var operationReferenceId: String? = null
-    private var projectId: String? = null
+    private var selectionJob: Job? = null
+    private var validationJob: Job? = null
+    private var saveJob: Job? = null
+    private var sourceGeneration = 0
     /** The validation issue caused by the selection/calibration, without the token check. */
     private var baseIssue: EditorValidationIssue? = null
 
     init {
         collectBalance()
-        observeProgress().let { flow ->
-            progressJob = viewModelScope.launch {
-                flow.collect { progress -> onProgress(progress) }
-            }
-        }
-        refreshPrerequisites()
+        // Global engine progress has no attempt attribution; never adopt or settle it here.
+        refreshValidation()
     }
 
     private fun collectBalance() {
@@ -126,109 +110,85 @@ class EditorViewModel @Inject constructor(
     fun onEvent(event: EditorEvent) {
         when (event) {
             is EditorEvent.SelectImage -> {
+                resetOperation()
                 _uiState.value = _uiState.value.copy(
                     selection = EditorSelection.Image(event.uri, event.widthPx, event.heightPx),
-                    phase = ExecutionPhase.Idle,
-                    message = null,
+                    projectId = null, projectName = null, isSaving = false,
+                    phase = ExecutionPhase.Idle, message = null,
                 )
-                resetOperation()
                 refreshValidation()
             }
-            is EditorEvent.SelectTemplate -> {
-                _uiState.value = _uiState.value.copy(
-                    selection = EditorSelection.Template(event.templateId),
-                    phase = ExecutionPhase.Idle,
-                    message = null,
-                )
+            is EditorEvent.SelectTemplate -> selectTemplate(event.templateId)
+            is EditorEvent.LoadProject -> loadProject(event.projectId)
+            is EditorEvent.Save -> save(event.name)
+            is EditorEvent.StyleChanged -> {
                 resetOperation()
+                _uiState.value = _uiState.value.copy(style = event.style, phase = ExecutionPhase.Idle)
                 refreshValidation()
             }
             is EditorEvent.ComplexityChanged -> {
+                resetOperation()
                 _uiState.value = _uiState.value.copy(
-                    complexity = event.complexity,
+                    complexity = event.complexity, phase = ExecutionPhase.Idle,
                     estimatedCost = estimateTokenCost(event.complexity),
                 )
-                // A complexity change invalidates the previewed drawing: the engine output
-                // depends on it, so the user must process again before confirming.
-                if (_uiState.value.phase is ExecutionPhase.PreviewReady) {
-                    _uiState.value = _uiState.value.copy(phase = ExecutionPhase.Idle)
-                    resetOperation()
-                }
-                refreshTokenIssue()
+                refreshValidation()
             }
             is EditorEvent.SpeedChanged -> {
                 _uiState.value = _uiState.value.copy(speed = event.speed)
             }
             is EditorEvent.InvertChanged -> {
-                _uiState.value = _uiState.value.copy(invert = event.invert, phase = ExecutionPhase.Idle)
                 resetOperation()
+                _uiState.value = _uiState.value.copy(invert = event.invert, phase = ExecutionPhase.Idle)
+                refreshValidation()
             }
             EditorEvent.Process -> process()
             EditorEvent.ConfirmExecution -> confirmExecution()
-            EditorEvent.Pause -> if (_uiState.value.canPause) launchQuietly { pauseDrawing() }
-            EditorEvent.Resume -> if (_uiState.value.canResume) launchQuietly { resumeDrawing() }
+            EditorEvent.Pause -> unavailableAction("Pause")
+            EditorEvent.Resume -> unavailableAction("Resume")
+            EditorEvent.Stop -> unavailableAction("Stop")
             EditorEvent.Cancel -> cancelExecution()
             EditorEvent.MessageShown -> _uiState.value = _uiState.value.copy(message = null)
             EditorEvent.RetryPrerequisites -> {
-                refreshPrerequisites()
-                collectBalance()
+                refreshValidation()
+                if (tokenJob?.isActive != true) collectBalance()
             }
         }
     }
 
     // ---------------------------------------------------------------- prerequisites
 
-    private fun refreshPrerequisites() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(checkingPrerequisites = true)
-            try {
-                val stored = getCalibration()
-                val valid = if (stored == null) false else validateCalibration()
-                calibration = if (valid) stored else null
-                _uiState.value = _uiState.value.copy(
-                    checkingPrerequisites = false,
-                    requiresPermissions = false,
-                )
-                refreshValidation()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                calibration = null
-                _uiState.value = _uiState.value.copy(
-                    checkingPrerequisites = false,
-                    requiresPermissions = false,
-                    message = error.message ?: "Could not check overlay calibration",
-                )
-                refreshValidation()
-            }
-        }
-    }
-
-    private fun drawingConfiguration(): DrawingConfiguration? =
-        calibration?.let { c ->
-            DrawingConfiguration(
-                canvas = c.canvas,
-                palette = c.palette,
-                brush = c.brush.copy(strokeDelayMs = _uiState.value.speed.strokeDelayMs),
-            )
-        }
+    // Preview/selection validation deliberately does not read calibration or permissions.
 
     // ---------------------------------------------------------------- validation
 
     private fun refreshValidation() {
-        viewModelScope.launch {
-            val state = _uiState.value
-            val source = state.selection.toDomain()
-            baseIssue = if (source == null) {
-                EditorValidationIssue.NO_SOURCE
-            } else {
-                when (val result = validateInput(source, state.complexity, drawingConfiguration())) {
-                    is EditorValidation.Invalid -> result.error.toIssue()
-                    EditorValidation.Valid ->
-                        if (state.requiresPermissions) EditorValidationIssue.OVERLAY_NOT_READY else null
+        validationJob?.cancel()
+        val generation = sourceGeneration
+        val state = _uiState.value
+        validationJob = viewModelScope.launch {
+            try {
+                val issue = when (state.selection) {
+                    EditorSelection.None -> EditorValidationIssue.NO_SOURCE
+                    is EditorSelection.ImageReference ->
+                        if (state.phase is ExecutionPhase.PreviewReady) null else EditorValidationIssue.IMAGE_METADATA_REQUIRED
+                    else -> when (val result = validateInput(state.selection.toDomain(), state.complexity)) {
+                        is EditorValidation.Invalid -> result.error.toIssue()
+                        EditorValidation.Valid -> null
+                    }
                 }
+                currentCoroutineContext().ensureActive()
+                if (generation != sourceGeneration) return@launch
+                baseIssue = issue
+                refreshTokenIssue()
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (error: Exception) {
+                if (generation != sourceGeneration) return@launch
+                baseIssue = if (error is IllegalArgumentException) EditorValidationIssue.INVALID_IMAGE
+                    else EditorValidationIssue.SOURCE_NOT_FOUND
+                _uiState.value = _uiState.value.copy(message = error.message ?: "Could not validate selection")
+                refreshTokenIssue()
             }
-            refreshTokenIssue()
         }
     }
 
@@ -248,38 +208,48 @@ class EditorViewModel @Inject constructor(
 
     private fun process() {
         val state = _uiState.value
+        if (state.selection is EditorSelection.ImageReference) {
+            _uiState.value = state.copy(message = "Provide valid image dimensions before reprocessing",
+                validationIssue = EditorValidationIssue.IMAGE_METADATA_REQUIRED)
+            return
+        }
         if (!state.canProcess) return
+        validationJob?.cancel()
         processJob?.cancel()
+        val generation = sourceGeneration
         _uiState.value = state.copy(
             phase = ExecutionPhase.Processing,
             message = null,
         )
         processJob = viewModelScope.launch {
             try {
-                // Execution preflight (calibration valid + overlay ready) before any processing.
-                when (val check = preflight(overlayReady = true)) {
-                    is PreflightResult.NotReady -> {
-                        onNotReady(check.failure, check.detail)
-                        return@launch
-                    }
-                    PreflightResult.Ready -> Unit
+                val current = state
+                val validation = validateInput(current.selection.toDomain(), current.complexity)
+                currentCoroutineContext().ensureActive()
+                if (generation != sourceGeneration) return@launch
+                if (validation is EditorValidation.Invalid) {
+                    baseIssue = validation.error.toIssue()
+                    _uiState.value = _uiState.value.copy(phase = ExecutionPhase.Idle,
+                        validationIssue = baseIssue, message = validation.detail)
+                    return@launch
                 }
-                val current = _uiState.value
                 val preview = preparePreview(
                     source = current.selection.toDomain(),
                     complexity = current.complexity,
                     processing = ProcessingConfiguration(
                         complexity = current.complexity,
+                        style = current.style,
                         invert = current.invert,
                     ),
-                    configuration = drawingConfiguration(),
                 )
-                // New preview -> new operation reference. From here until the next preview the
-                // reference stays fixed, so a repeated confirm can never charge twice.
-                operationReferenceId = UUID.randomUUID().toString()
+                currentCoroutineContext().ensureActive()
+                if (generation != sourceGeneration) return@launch
+                baseIssue = null
                 _uiState.value = _uiState.value.copy(
                     phase = ExecutionPhase.PreviewReady(preview.drawing),
                     estimatedCost = preview.estimatedCost,
+                    style = preview.style,
+                    complexity = preview.complexity,
                     message = null,
                 )
                 // The token check is part of validation, not of processing: re-apply it here.
@@ -287,16 +257,22 @@ class EditorViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: DoodleFlowException.ImageProcessing) {
+                if (generation != sourceGeneration || !currentCoroutineContext().isActive) return@launch
                 _uiState.value = _uiState.value.copy(
                     phase = ExecutionPhase.Failed(error.message ?: "Image processing failed"),
                     message = error.message ?: "Image processing failed",
                 )
             } catch (error: IllegalArgumentException) {
+                if (generation != sourceGeneration || !currentCoroutineContext().isActive) return@launch
+                baseIssue = if (state.selection is EditorSelection.Image) EditorValidationIssue.INVALID_IMAGE
+                    else EditorValidationIssue.TEMPLATE_EMPTY
                 _uiState.value = _uiState.value.copy(
                     phase = ExecutionPhase.Idle,
+                    validationIssue = baseIssue,
                     message = error.message ?: "Invalid input",
                 )
             } catch (error: Exception) {
+                if (generation != sourceGeneration || !currentCoroutineContext().isActive) return@launch
                 _uiState.value = _uiState.value.copy(
                     phase = ExecutionPhase.Failed(error.message ?: "Processing failed"),
                     message = error.message ?: "Processing failed",
@@ -308,197 +284,136 @@ class EditorViewModel @Inject constructor(
     // ---------------------------------------------------------------- execution
 
     private fun confirmExecution() {
-        val state = _uiState.value
-        val preview = state.phase as? ExecutionPhase.PreviewReady ?: return
-        val configuration = drawingConfiguration()
-        val reference = operationReferenceId
-        if (configuration == null || reference == null) {
-            _uiState.value = state.copy(
-                validationIssue = EditorValidationIssue.CALIBRATION_REQUIRED,
-                message = "Calibrate the overlay before drawing",
-            )
-            return
-        }
-        if (state.availableTokens != null && state.estimatedCost != null && state.availableTokens < state.estimatedCost) {
-            _uiState.value = state.copy(
-                validationIssue = EditorValidationIssue.INSUFFICIENT_TOKENS,
-                message = "Not enough tokens for this drawing",
-            )
-            return
-        }
-        if (executionJob?.isActive == true) return
-
-        val cost = state.estimatedCost ?: estimateTokenCost(state.complexity)
-        _uiState.value = state.copy(phase = ExecutionPhase.Starting, message = null)
-
-        executionJob = viewModelScope.launch {
-            try {
-                // Charge once (idempotent per reference), then start the engine.
-                val outcome = executeDrawing(
-                    drawing = preview.drawing,
-                    configuration = configuration,
-                    cost = cost,
-                    referenceId = reference,
-                    overlayReady = true,
-                )
-                when (outcome) {
-                    ExecutionOutcome.Started -> {
-                        persistResult(preview.drawing)
-                        _uiState.value = _uiState.value.copy(
-                            phase = ExecutionPhase.Running(
-                                DrawingProgress(0, preview.drawing.paths.size, DrawingProgress.State.RUNNING),
-                            ),
-                        )
-                    }
-                    ExecutionOutcome.InsufficientTokens -> {
-                        operationReferenceId = null
-                        _uiState.value = _uiState.value.copy(
-                            phase = ExecutionPhase.PreviewReady(preview.drawing),
-                            validationIssue = EditorValidationIssue.INSUFFICIENT_TOKENS,
-                            message = "Not enough tokens for this drawing",
-                        )
-                    }
-                    is ExecutionOutcome.NotReady -> onNotReady(outcome.failure, outcome.detail, preview)
-                    ExecutionOutcome.AlreadyCharged -> {
-                        // The same operation was already charged in this process: start it
-                        // without charging again (the use case never charges twice).
-                        _uiState.value = _uiState.value.copy(
-                            phase = ExecutionPhase.Running(
-                                DrawingProgress(0, preview.drawing.paths.size, DrawingProgress.State.RUNNING),
-                            ),
-                        )
-                    }
-                }
-            } catch (cancellation: CancellationException) {
-                // The charge may or may not have happened; the reference stays fixed, so a retry
-                // with the same preview cannot charge twice.
-                _uiState.value = _uiState.value.copy(
-                    phase = ExecutionPhase.Cancelled(null),
-                    message = "Execution was cancelled",
-                )
-                throw cancellation
-            } catch (error: DoodleFlowException.DrawingExecution) {
-                // Charge already happened and the frozen contract has no refund API.
-                val message = error.message ?: "Drawing could not start"
-                _uiState.value = _uiState.value.copy(
-                    phase = ExecutionPhase.Failed(message, null),
-                    message = message,
-                )
-                _effects.trySend(EditorEffect.ShowMessage(message))
-            } catch (error: Exception) {
-                _uiState.value = _uiState.value.copy(
-                    phase = ExecutionPhase.Failed(error.message ?: "Drawing could not start", null),
-                    message = error.message ?: "Drawing could not start",
-                )
-            }
-        }
+        val message = ExecuteDrawingUseCase.UNAVAILABLE_REASON
+        // Preserve a valid preview. Neither token wrappers nor engine/global progress are invoked.
+        _uiState.value = _uiState.value.copy(message = message)
+        _effects.trySend(EditorEffect.ShowMessage(message))
     }
 
-    private fun onProgress(progress: DrawingProgress) {
-        val state = _uiState.value
-        when (progress.state) {
-            DrawingProgress.State.IDLE -> Unit
-            DrawingProgress.State.RUNNING -> _uiState.value = state.copy(phase = ExecutionPhase.Running(progress))
-            DrawingProgress.State.PAUSED -> _uiState.value = state.copy(phase = ExecutionPhase.Paused(progress))
-            DrawingProgress.State.COMPLETED -> _uiState.value = state.copy(
-                phase = ExecutionPhase.Completed(progress),
-                message = null,
-            )
-            DrawingProgress.State.STOPPED -> _uiState.value = state.copy(
-                phase = ExecutionPhase.Stopped(progress),
-                message = "Drawing stopped",
-            )
-            DrawingProgress.State.FAILED -> _uiState.value = state.copy(
-                phase = ExecutionPhase.Failed(progress.failureReason ?: "Drawing failed", progress),
-                message = progress.failureReason ?: "Drawing failed",
-            )
-        }
+    private fun unavailableAction(action: String) {
+        val message = "$action unavailable: no run owned by this editor"
+        _uiState.value = _uiState.value.copy(message = message)
+        _effects.trySend(EditorEffect.ShowMessage(message))
     }
+
+    // Engine progress is intentionally not collected: it cannot be attributed to this editor.
 
     private fun cancelExecution() {
-        val state = _uiState.value
-        if (!state.canCancel) return
-        viewModelScope.launch {
+        if (_uiState.value.phase is ExecutionPhase.Processing) {
+            resetOperation()
+            _uiState.value = _uiState.value.copy(phase = ExecutionPhase.Idle, message = "Preview processing cancelled")
+            refreshValidation()
+        } else unavailableAction("Cancel")
+    }
+
+    private fun selectTemplate(templateId: String) {
+        resetOperation()
+        val generation = sourceGeneration
+        _uiState.value = _uiState.value.copy(selection = EditorSelection.Template(templateId),
+            projectId = null, projectName = null, isSaving = false, phase = ExecutionPhase.Idle, message = null)
+        selectionJob = viewModelScope.launch {
             try {
-                stopDrawing()
-                val progress = state.phase.progressOrNull()
-                _uiState.value = _uiState.value.copy(
-                    phase = ExecutionPhase.Cancelled(progress),
-                    message = "Drawing cancelled",
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
+                val template = requireNotNull(com.doodleflow.core.domain.usecase.templates.GetTemplateUseCase(drawingRepository)(templateId)) {
+                    "Template $templateId not found"
+                }
+                currentCoroutineContext().ensureActive()
+                if (generation != sourceGeneration) return@launch
+                _uiState.value = _uiState.value.copy(style = template.style, complexity = template.complexity,
+                    estimatedCost = estimateTokenCost(template.complexity))
+                process()
+            } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) {
-                _uiState.value = _uiState.value.copy(message = error.message ?: "Could not stop the drawing")
+                if (generation != sourceGeneration || !currentCoroutineContext().isActive) return@launch
+                baseIssue = EditorValidationIssue.SOURCE_NOT_FOUND
+                _uiState.value = _uiState.value.copy(phase = ExecutionPhase.Idle,
+                    validationIssue = baseIssue, message = error.message ?: "Could not load template")
             }
         }
     }
 
-    private fun onNotReady(failure: PreflightFailure, detail: String, restorePreview: ExecutionPhase.PreviewReady? = null) {
-        val issue = when (failure) {
-            PreflightFailure.NOT_CALIBRATED -> EditorValidationIssue.CALIBRATION_REQUIRED
-            PreflightFailure.CALIBRATION_INVALID -> EditorValidationIssue.CALIBRATION_INVALID
-            PreflightFailure.OVERLAY_NOT_READY -> EditorValidationIssue.OVERLAY_NOT_READY
-        }
-        _uiState.value = _uiState.value.copy(
-            phase = restorePreview ?: ExecutionPhase.Idle,
-            validationIssue = issue,
-            requiresPermissions = true,
-            message = detail,
-        )
-        _effects.trySend(EditorEffect.OpenCalibration)
-    }
-
-    private suspend fun persistResult(drawing: ProcessedDrawing) {
-        try {
-            val existing = projectId
-            if (existing == null) {
-                val created = createProject(
-                    name = defaultProjectName(),
-                    templateId = (_uiState.value.selection as? EditorSelection.Template)?.templateId,
-                    drawing = drawing,
-                )
-                projectId = created.id
-            } else {
-                saveDrawingResult(
-                    projectId = existing,
-                    name = defaultProjectName(),
-                    drawing = drawing,
-                    templateId = (_uiState.value.selection as? EditorSelection.Template)?.templateId,
-                )
+    private fun loadProject(projectId: String) {
+        resetOperation()
+        val generation = sourceGeneration
+        _uiState.value = _uiState.value.copy(selection = EditorSelection.None, phase = ExecutionPhase.Idle,
+            projectId = null, projectName = null, isSaving = false, message = null)
+        selectionJob = viewModelScope.launch {
+            try {
+                val loaded = LoadProjectUseCase(drawingRepository)(projectId)
+                    ?: throw IllegalArgumentException("Project $projectId not found")
+                currentCoroutineContext().ensureActive()
+                if (generation != sourceGeneration) return@launch
+                val project = loaded.project
+                val selection = when (val source = project.source) {
+                    is ProjectSource.Image -> EditorSelection.ImageReference(source.imageUri)
+                    is ProjectSource.Template -> EditorSelection.Template(source.templateId)
+                }
+                baseIssue = if (loaded.drawing == null) {
+                    if (selection is EditorSelection.ImageReference) EditorValidationIssue.IMAGE_METADATA_REQUIRED
+                    else EditorValidationIssue.DRAWING_UNAVAILABLE
+                } else null
+                _uiState.value = _uiState.value.copy(selection = selection, style = project.style,
+                    complexity = project.complexity,
+                    estimatedCost = estimateTokenCost(project.complexity), projectId = project.id,
+                    projectName = project.name, validationIssue = baseIssue,
+                    phase = loaded.drawing?.let { ExecutionPhase.PreviewReady(it) } ?: ExecutionPhase.Idle,
+                    message = if (loaded.drawing == null) "Stored drawing unavailable; valid input is needed before processing" else null)
+                refreshTokenIssue()
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (error: Exception) {
+                if (generation != sourceGeneration || !currentCoroutineContext().isActive) return@launch
+                baseIssue = EditorValidationIssue.SOURCE_NOT_FOUND
+                _uiState.value = _uiState.value.copy(validationIssue = baseIssue,
+                    message = error.message ?: "Could not load project")
             }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            // Persistence failure must not undo a started drawing; surface it as a message.
-            _effects.trySend(EditorEffect.ShowMessage(error.message ?: "Could not save the project"))
         }
     }
 
-    private fun defaultProjectName(): String =
-        "Drawing " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
-            .format(java.util.Date())
+    private fun save(name: String) {
+        val state = _uiState.value
+        val preview = state.phase as? ExecutionPhase.PreviewReady ?: return
+        if (!state.canSave) return
+        val generation = sourceGeneration
+        _uiState.value = state.copy(isSaving = true)
+        saveJob = viewModelScope.launch {
+            try {
+                val source = when (val selection = state.selection) {
+                    is EditorSelection.Image -> ProjectSource.Image(selection.uri)
+                    is EditorSelection.ImageReference -> ProjectSource.Image(selection.uri)
+                    is EditorSelection.Template -> ProjectSource.Template(selection.templateId)
+                    EditorSelection.None -> error("Select a source before saving")
+                }
+                val saved = if (state.projectId == null) createProject(name, source, state.style, state.complexity, preview.drawing)
+                    else saveDrawingResult(state.projectId, name, preview.drawing,
+                        style = state.style, complexity = state.complexity, source = source)
+                currentCoroutineContext().ensureActive()
+                if (generation != sourceGeneration) return@launch
+                _uiState.value = _uiState.value.copy(projectId = saved.id, projectName = saved.name, isSaving = false)
+                _effects.trySend(EditorEffect.ProjectSaved(saved.id))
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (error: Exception) {
+                if (generation != sourceGeneration || !currentCoroutineContext().isActive) return@launch
+                val message = error.message ?: "Could not save project"
+                _uiState.value = _uiState.value.copy(isSaving = false, message = message)
+                _effects.trySend(EditorEffect.ShowMessage(message))
+            }
+        }
+    }
 
     private fun resetOperation() {
-        operationReferenceId = null
-    }
-
-    private fun launchQuietly(block: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                block()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                _uiState.value = _uiState.value.copy(message = error.message ?: "Action failed")
-            }
-        }
+        sourceGeneration++
+        processJob?.cancel()
+        selectionJob?.cancel()
+        validationJob?.cancel()
+        // An explicitly requested save may finish in storage, but cannot mutate a new selection.
+        baseIssue = null
+        _uiState.value = _uiState.value.copy(validationIssue = null, isSaving = false)
     }
 
     // ---------------------------------------------------------------- mapping
 
     private fun EditorSelection.toDomain(): EditorSource? = when (this) {
         EditorSelection.None -> null
+        is EditorSelection.ImageReference -> null
         is EditorSelection.Image -> EditorSource.Image(ImageInput(uri, widthPx, heightPx))
         is EditorSelection.Template -> EditorSource.Template(templateId)
     }
@@ -511,13 +426,4 @@ class EditorViewModel @Inject constructor(
         EditorValidationError.INVALID_CONFIGURATION -> EditorValidationIssue.CALIBRATION_REQUIRED
     }
 
-    private fun ExecutionPhase.progressOrNull(): DrawingProgress? = when (this) {
-        is ExecutionPhase.Running -> progress
-        is ExecutionPhase.Paused -> progress
-        is ExecutionPhase.Completed -> progress
-        is ExecutionPhase.Stopped -> progress
-        is ExecutionPhase.Failed -> progress
-        is ExecutionPhase.Cancelled -> progress
-        else -> null
-    }
 }

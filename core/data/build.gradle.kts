@@ -32,8 +32,8 @@ dependencies {
     // transitive api exposure from :core:domain.
     implementation(libs.kotlinx.coroutines.core)
 
-    // Pure-JVM unit tests (codec + file store). Catalog is owned by Agent 01, so coordinates are inline.
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("com.google.truth:truth:1.4.4")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // Pure-JVM unit tests (codec + file store). Catalog (owned by Agent 01) already defines these aliases.
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

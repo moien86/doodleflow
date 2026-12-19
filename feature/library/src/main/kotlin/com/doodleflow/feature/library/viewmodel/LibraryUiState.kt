@@ -21,6 +21,7 @@ sealed interface LibraryEvent {
     data class QueryChanged(val query: String) : LibraryEvent
     data class CategorySelected(val category: DrawingCategory?) : LibraryEvent
     data object Retry : LibraryEvent
+    data class TemplateSelected(val templateId: String) : LibraryEvent
 }
 
 sealed interface LibraryEffect {

@@ -53,12 +53,13 @@ life. Not a fresh random uuid made after reserving, and not the bare project id 
 draws more than once). `"<projectId>#<attempt>"` or a persisted run-row id both satisfy it. Dev 3 owns
 generating it; Dev 4 owns storing it so it survives process death.
 
-**Recovery after process interruption.** At application start the coordinator calls
-`TokenRepository.releasePendingReservations()` once — no run can be in flight, so every `PENDING` hold
-belongs to a dead process and returning it is a release, not a refund. Call it again before every reserve.
-`expireStaleReservations(now)` is the time-bounded variant for a run that hangs in a live process. Ownership
-is split: *rule* = `TokenPricing.RESERVATION_TTL_MILLIS` (Architect), *storage and transition* = Dev 4,
-*invocation* = Dev 3.
+**Recovery after process interruption.** Once at process startup, the coordinator completes
+`TokenRepository.releasePendingReservations()` behind a barrier before any run can start. Every `PENDING`
+hold then belongs to the dead process; returning it is a release, not a refund. Never repeat this broad
+sweep before each reserve, during live execution, or on Activity/ViewModel recreation: it also releases
+other live holds. Before each reserve, call only `expireStaleReservations(now)`, the time-bounded sweep
+for stale holds. Ownership is split: *rule* = `TokenPricing.RESERVATION_TTL_MILLIS` (Architect),
+*storage and transition* = Dev 4, *invocation and startup barrier* = Dev 3.
 
 **Commit point.** Exactly one: the instant the engine emits `DrawingProgress.State.COMPLETED`. Commit before
 touching UI, so a UI crash cannot strand the hold. Never commit on `STOPPED`, even at 99%.
@@ -72,6 +73,45 @@ The next launch releases the hold: the user keeps their tokens **and** got the a
 trade-off, chosen because the alternative charges for a canvas whose state we cannot know. Dev 4 must not
 add an auto-commit heuristic; Dev 3 must not add a "probably finished" flag. No refund operation exists at
 all — a `COMMITTED` hold is terminal.
+
+### 2.1 Pre-reservation attempt storage — option 1 selected; signatures pending ratification
+
+Architect selects Dev 4's dedicated `run_attempts` store, with no `DrawingProject` field change.
+**The following signatures are proposed for Dev 3 ratification, not yet declared or frozen in
+`DrawingRepository`. Dev 4 must wait for that agreement before implementing a schema or migration.**
+
+```kotlin
+suspend fun persistExecutionAttempt(
+    projectId: String,
+    referenceId: String,
+    createdAtMillis: Long,
+): Boolean
+
+suspend fun activeExecutionAttempt(projectId: String): String?
+
+suspend fun finishExecutionAttempt(projectId: String, referenceId: String): Boolean
+```
+
+- `persistExecutionAttempt` atomically records the intended reference before `reserveTokens`. It returns
+  true for a new active attempt or a replay of the same active project/reference pair, retaining the
+  original creation time. It returns false without changing rows if the project is unknown, another
+  reference is active for that project, or the reference belongs to another project or a closed attempt.
+  False permits no reservation or engine start. Unexpected storage failures propagate.
+- References are globally unique, project associations immutable, and at most one attempt is active per
+  project. A successful persistence call establishes identity only, not permission to start a run.
+- `activeExecutionAttempt` returns the sole active reference, or null. Recovery may find an intended
+  attempt with no reservation: the process may have died before reserving. Never infer token movement or
+  resume a run from the attempt row alone.
+- `finishExecutionAttempt` atomically marks only the matching project/reference pair inactive. It returns
+  true if inactive afterwards (including replay), false for an unknown or mismatched pair. Retain closed
+  identities so they cannot be resurrected; a new draw needs a new reference.
+- Closing an attempt never commits or releases tokens. Dev 3 closes their own attempt after settlement or
+  explicit abandonment; a concurrent duplicate-start rejection is not authority to close or release a
+  different in-flight invocation. At startup, interrupted attempts may be closed only after the no-runs
+  recovery barrier. On settlement/storage failure, preserve the identity for reconciliation.
+- Dev 4 owns the table, its active/closed marker and an additive forward migration from the actual current
+  schema. The marker is required for the active query; no outcome history, preferences snapshot or
+  `listAttempts` API is requested. Dev 3 owns invocation and lifecycle coordination.
 
 ## 3. Compatibility with the code on `origin/main` (a06cb0c)
 
@@ -164,6 +204,9 @@ with StateFlow semantics and an initial `DrawingProgress.IDLE`.
 
 ## 5. Verification actually executed for this checkpoint
 
+The compilation and JUnit entries are the initial checkpoint run, before later peer-source changes.
+They are not a fresh verification of the current shared tree; no Android build is claimed.
+
 | Command | Result |
 |---|---|
 | `python scripts/verify_module_dependencies.py` | **PASS** — 14 modules; includes, directories, dependency directions, namespaces, version-catalog references, acyclicity |
@@ -177,8 +220,11 @@ with StateFlow semantics and an initial `DrawingProgress.IDLE`.
    and the target application's terms of service. `ACCESSIBILITY_INTEGRATION.md` section 7. Blocks
    distribution, not implementation.
 2. **Dev 2:** `editorScreen()` argument declaration (section 4 above). Blocks template→editor deep links.
-3. **Dev 4:** storage format for persisted `ProcessedDrawing` blobs and the concrete `referenceId` column
-   layout. The contract fixes the *interface*, deliberately not the schema.
+3. **Dev 4:** storage format for persisted `ProcessedDrawing` blobs and the attempt-table schema.
+   **Dev 3:** ratify the three proposed signatures and lifecycle semantics in section 2.1. Architect has
+   selected the dedicated store (option 1), but `DrawingRepository` is unchanged until ratification.
+   Section 4's project-configuration decision (b) does not resolve or withdraw this requirement.
+   Dev 4 must not add an API, project field or migration before the interface agreement.
 4. **Dev 5:** whether `TYPE_ACCESSIBILITY_OVERLAY` or `TYPE_APPLICATION_OVERLAY` hosts the controls, and
    the real measured `GestureDescription` limits per device, which may force `StrokeTiming` revisions. If a
    canonical speed value turns out to be unhittable on real hardware, that is a change request to me, not a

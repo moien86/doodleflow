@@ -50,13 +50,13 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
-    // Test coordinates are declared inline because the version catalog (owned by Agent 01) does not yet define
-    // these aliases; Agent 01 may promote them into libs.versions.toml for consistency.
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("com.google.truth:truth:1.4.4")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+    // Test libraries that the version catalog (owned by Agent 01) already defines use catalog aliases; only
+    // Robolectric and androidx.test:core lack aliases and stay pinned inline (catalog promotion is a follow-up).
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.room.testing)
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.robolectric:robolectric:4.13")
-    testImplementation("androidx.room:room-testing:2.6.1")
     testImplementation(libs.kotlinx.coroutines.core)
 }

@@ -7,6 +7,9 @@ import com.doodleflow.core.model.OverlayCalibration
 /** Reads the stored calibration, or `null` when the user has not calibrated yet. */
 class GetCalibrationUseCase(private val repository: CalibrationRepository) {
     suspend operator fun invoke(): OverlayCalibration? = repository.getCalibration()
+
+    /** Stored data is observed live; it is not proof of current execution validity. */
+    fun observe() = repository.observeCalibration()
 }
 
 /** Persists a calibration captured by the overlay calibration flow. */

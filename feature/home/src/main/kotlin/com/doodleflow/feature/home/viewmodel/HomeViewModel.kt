@@ -11,6 +11,7 @@ import com.doodleflow.core.model.DrawingProject
 import com.doodleflow.core.model.DrawingTemplate
 import com.doodleflow.core.model.TokenBalance
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,8 +43,13 @@ class HomeViewModel @Inject constructor(
         observeHome()
     }
 
+    private var homeJob: Job? = null
+
     private fun observeHome() {
-        viewModelScope.launch {
+        val previous = homeJob
+        previous?.cancel()
+        homeJob = viewModelScope.launch {
+            previous?.join()
             val projects: Flow<Loaded<List<DrawingProject>>> =
                 observeRecentProjects().logged("Could not load projects") { emptyList() }
             val templates: Flow<Loaded<List<DrawingTemplate>>> =
@@ -73,6 +79,10 @@ class HomeViewModel @Inject constructor(
                 _uiState.value = HomeUiState.Loading
                 observeHome()
             }
+            is HomeEvent.ProjectSelected -> onProjectClicked(event.projectId)
+            is HomeEvent.TemplateSelected -> onTemplateClicked(event.templateId)
+            HomeEvent.NewDrawing -> onNewDrawingClicked()
+            HomeEvent.OpenLibrary -> onLibraryClicked()
             HomeEvent.MessageShown -> {
                 val current = _uiState.value
                 if (current is HomeUiState.Content) _uiState.value = current.copy(message = null)

@@ -8,6 +8,8 @@ import com.doodleflow.core.domain.usecase.image.ValidateImageInputUseCase
 import com.doodleflow.core.model.DrawingComplexity
 import com.doodleflow.core.model.DrawingConfiguration
 import com.doodleflow.core.model.DrawingProgress
+import com.doodleflow.core.model.DrawingStyle
+import com.doodleflow.core.model.ProjectSource
 import com.doodleflow.core.model.ImageInput
 import com.doodleflow.core.model.ProcessedDrawing
 import com.doodleflow.core.model.ProcessingConfiguration
@@ -22,6 +24,9 @@ sealed interface EditorSource {
 data class PreparedPreview(
     val drawing: ProcessedDrawing,
     val estimatedCost: Int,
+    val source: ProjectSource,
+    val style: DrawingStyle,
+    val complexity: DrawingComplexity,
 )
 
 /** Why the editor cannot process or execute the current selection. */
@@ -49,13 +54,10 @@ class ValidateEditorInputUseCase(
     suspend operator fun invoke(
         source: EditorSource?,
         complexity: DrawingComplexity,
-        configuration: DrawingConfiguration?,
+        configuration: DrawingConfiguration? = null,
     ): EditorValidation {
         if (source == null) {
             return invalid(EditorValidationError.NO_SOURCE, "Select an image or a template first")
-        }
-        if (configuration == null) {
-            return invalid(EditorValidationError.INVALID_CONFIGURATION, "Overlay calibration is required")
         }
         when (source) {
             is EditorSource.Image -> when (val result = validateImage(source.input)) {
@@ -66,8 +68,8 @@ class ValidateEditorInputUseCase(
             is EditorSource.Template -> {
                 val template = repository.getTemplate(source.templateId)
                     ?: return invalid(EditorValidationError.SOURCE_NOT_FOUND, "Template ${source.templateId} not found")
-                if (template.paths.isEmpty()) {
-                    return invalid(EditorValidationError.TEMPLATE_EMPTY, "Template ${template.id} has no paths")
+                if (repository.loadTemplateDrawing(template.id)?.paths.isNullOrEmpty()) {
+                    return invalid(EditorValidationError.TEMPLATE_EMPTY, "Template ${template.id} drawing is unavailable")
                 }
             }
         }
@@ -94,32 +96,33 @@ class PrepareEditorPreviewUseCase(
         source: EditorSource?,
         complexity: DrawingComplexity,
         processing: ProcessingConfiguration = ProcessingConfiguration(complexity = complexity),
-        configuration: DrawingConfiguration?,
+        configuration: DrawingConfiguration? = null,
     ): PreparedPreview {
         when (val validation = validate(source, complexity, configuration)) {
             is EditorValidation.Invalid -> throw IllegalArgumentException(validation.detail)
             EditorValidation.Valid -> Unit
         }
-        val drawing = when (source) {
-            is EditorSource.Image -> processImage(source.input, processing.copy(complexity = complexity))
+        return when (source) {
+            is EditorSource.Image -> PreparedPreview(
+                drawing = processImage(source.input, processing.copy(complexity = complexity)),
+                estimatedCost = TokenPricing.costFor(complexity),
+                source = ProjectSource.Image(source.input.uri),
+                style = processing.style,
+                complexity = complexity,
+            )
             is EditorSource.Template -> {
                 val template = requireNotNull(repository.getTemplate(source.templateId)) {
                     "Template ${source.templateId} not found"
                 }
-                ProcessedDrawing(
-                    paths = template.paths,
-                    aspectRatio = TEMPLATE_ASPECT_RATIO,
-                    complexity = complexity,
-                )
+                val drawing = requireNotNull(repository.loadTemplateDrawing(template.id)) {
+                    "Template ${template.id} drawing is unavailable"
+                }
+                require(drawing.paths.isNotEmpty()) { "Template ${template.id} has no paths" }
+                PreparedPreview(drawing, TokenPricing.costFor(complexity),
+                    ProjectSource.Template(template.id), template.style, complexity)
             }
             null -> error("unreachable: validated above")
         }
-        return PreparedPreview(drawing = drawing, estimatedCost = TokenPricing.costFor(complexity))
-    }
-
-    companion object {
-        /** Templates are authored as square drawings (normalized 0..1 coordinates). */
-        const val TEMPLATE_ASPECT_RATIO = 1f
     }
 }
 
@@ -127,6 +130,7 @@ class PrepareEditorPreviewUseCase(
 fun DrawingProgress.State.isTerminal(): Boolean = when (this) {
     DrawingProgress.State.COMPLETED,
     DrawingProgress.State.STOPPED,
+    DrawingProgress.State.CANCELLED,
     DrawingProgress.State.FAILED,
     -> true
     DrawingProgress.State.IDLE,

@@ -24,6 +24,7 @@ dependencies {
     // Both are api: models appear in every signature, and DoodleFlowException plus the permission
     // helpers are part of what features and engines must be able to reference.
     api(project(":core:model"))
+<<<<<<< HEAD
     api(project(":core:common"))
     api(libs.kotlinx.coroutines.core)
 
@@ -31,4 +32,12 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.truth)
+=======
+    // DoodleFlowException is thrown by use cases in this module, so it must be on consumers' compile classpath.
+    api(project(":core:common"))
+    api(libs.kotlinx.coroutines.core)
+
+    testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.coroutines.test)
+>>>>>>> a06cb0ce3ce6e51f3e418e5b1967e9bd783bb068bbef3088fe22b8d5b5a53b63
 }

@@ -60,7 +60,7 @@ class ValidateImageInputUseCase {
  * - invalid input/configuration -> [DoodleFlowException.ImageProcessing] (the engine is not called)
  * - engine returns a drawing with no paths -> [DoodleFlowException.ImageProcessing]
  * - engine throws [DoodleFlowException.ImageProcessing] -> propagated unchanged
- * - engine throws any other exception -> wrapped in [DoodleFlowException.ImageProcessing]
+ * - unexpected engine exceptions -> propagated unchanged (contract section 9)
  * - [CancellationException] -> always rethrown, never wrapped (contract section 3)
  */
 class ProcessImageUseCase(
@@ -76,18 +76,8 @@ class ProcessImageUseCase(
                 throw DoodleFlowException.ImageProcessing("Invalid image input: ${validation.reason}")
             ImageValidationResult.Valid -> Unit
         }
-        val drawing = try {
-            engine.processImage(input, configuration)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (expected: DoodleFlowException.ImageProcessing) {
-            throw expected
-        } catch (error: Exception) {
-            throw DoodleFlowException.ImageProcessing(
-                error.message ?: "Image processing failed",
-                error,
-            )
-        }
+        // Expected engine errors, cancellation and unexpected failures retain their identity.
+        val drawing = engine.processImage(input, configuration)
         if (drawing.paths.isEmpty()) {
             throw DoodleFlowException.ImageProcessing("Image processing produced no drawing paths")
         }

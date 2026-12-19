@@ -19,7 +19,13 @@ import com.doodleflow.core.domain.usecase.execution.StopDrawingUseCase
 import com.doodleflow.core.domain.usecase.image.ProcessImageUseCase
 import com.doodleflow.core.domain.usecase.projects.CreateProjectUseCase
 import com.doodleflow.core.domain.usecase.projects.SaveDrawingResultUseCase
-import com.doodleflow.core.domain.usecase.tokens.ConsumeTokensUseCase
+import com.doodleflow.core.domain.usecase.tokens.ReserveTokensUseCase
+import com.doodleflow.core.model.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlin.test.assertFalse
 import com.doodleflow.core.domain.usecase.tokens.EstimateTokenCostUseCase
 import com.doodleflow.core.domain.usecase.tokens.ObserveTokenBalanceUseCase
 import com.doodleflow.core.model.BrushConfiguration
@@ -67,25 +73,39 @@ class EditorViewModelTest {
         val templates = MutableStateFlow<List<DrawingTemplate>>(emptyList())
         val projects = MutableStateFlow<List<DrawingProject>>(emptyList())
         override fun observeTemplates(category: DrawingCategory?): Flow<List<DrawingTemplate>> = templates
-        override suspend fun getTemplate(templateId: String): DrawingTemplate? = templates.value.find { it.id == templateId }
+        var lookup: (suspend (String) -> DrawingTemplate?)? = null
+        override suspend fun getTemplate(templateId: String): DrawingTemplate? =
+            lookup?.invoke(templateId) ?: templates.value.find { it.id == templateId }
         override suspend fun saveProject(project: DrawingProject) {
             projects.value = projects.value.filterNot { it.id == project.id } + project
         }
         override fun observeProjects(): Flow<List<DrawingProject>> = projects
+        val drawings = mutableMapOf<String, ProcessedDrawing>()
+        val templateDrawings = mutableMapOf<String, ProcessedDrawing>()
+        override suspend fun getProject(projectId: String) = projects.value.find { it.id == projectId }
+        override suspend fun deleteProject(projectId: String) {}
+        override suspend fun loadDrawing(projectId: String) = drawings[projectId]
+        override suspend fun saveDrawing(projectId: String, drawing: ProcessedDrawing) { drawings[projectId] = drawing }
+        override suspend fun loadTemplateDrawing(templateId: String) = templateDrawings[templateId]
     }
 
     private class Tokens(initial: Int) : TokenRepository {
         val balance = MutableStateFlow(TokenBalance(initial))
-        val charges = mutableListOf<Pair<Int, String>>()
-        private val charged = mutableSetOf<String>()
+        val reserveCalls = mutableListOf<Pair<Int, String>>()
         override fun observeBalance(): Flow<TokenBalance> = balance
-        override suspend fun consumeTokens(amount: Int, referenceId: String): Boolean {
-            if (!charged.add(referenceId)) return true
-            if (balance.value.available < amount) { charged.remove(referenceId); return false }
-            charges += amount to referenceId
-            balance.value = TokenBalance(balance.value.available - amount)
-            return true
+        override suspend fun getBalance() = balance.value
+        override suspend fun reserveTokens(amount: Int, referenceId: String, ttlMillis: Long): ReservationOutcome {
+            reserveCalls += amount to referenceId; error("No reservation while execution gated")
         }
+        override suspend fun commitReservation(reservationId: String): Boolean = error("No settlement")
+        override suspend fun releaseReservation(reservationId: String): Boolean = error("No settlement")
+        override suspend fun releasePendingReservations(): Int = error("No startup sweep")
+        override suspend fun expireStaleReservations(nowMillis: Long): Int = error("No sweep")
+        override suspend fun findReservationByReference(referenceId: String): TokenReservation? = null
+        override suspend fun getReservation(reservationId: String): TokenReservation? = null
+        override suspend fun getPendingReservations(): List<TokenReservation> = emptyList()
+        override suspend fun grantInitialBalance(): Boolean = error("No grant in VM")
+        override fun observeTransactions(limit: Int): Flow<List<TokenTransaction>> = MutableStateFlow(emptyList())
     }
 
     private class Calibration(val valid: Boolean = true) : CalibrationRepository, OverlayCalibrationManager {
@@ -93,24 +113,28 @@ class EditorViewModelTest {
             screen = ScreenMetrics(1080, 1920, 420),
             canvas = CanvasConfiguration(CanvasBounds(0, 0, 1080, 1080)),
             palette = ColorPaletteConfiguration(listOf(ScreenPoint(1f, 1f))),
-            brush = BrushConfiguration(ScreenPoint(2f, 2f)),
+            brush = BrushConfiguration(BrushTrack(ScreenPoint(2f, 2f), ScreenPoint(3f, 2f)), 0, 3),
             calibratedAtMillis = 1L,
         )
         override suspend fun saveCalibration(calibration: OverlayCalibration) {}
         override suspend fun getCalibration(): OverlayCalibration? = value
         override suspend fun validateCalibration(): Boolean = valid
+        override suspend fun clearCalibration() {}
+        override fun observeCalibration(): Flow<OverlayCalibration?> = MutableStateFlow(value)
+        override suspend fun getValidCalibration() = if (valid) value else null
     }
 
     private class ImageEngine : ImageProcessingEngine {
         var fail: Exception? = null
         var calls = 0
+        var handler: (suspend (ImageInput) -> ProcessedDrawing)? = null
         override suspend fun processImage(input: ImageInput, configuration: ProcessingConfiguration): ProcessedDrawing {
             calls++
+            handler?.let { return it(input) }
             fail?.let { throw it }
             return ProcessedDrawing(
                 paths = listOf(DrawingPath(listOf(DrawingPoint(0.1f, 0.1f), DrawingPoint(0.9f, 0.9f)))),
                 aspectRatio = 1f,
-                complexity = configuration.complexity,
             )
         }
     }
@@ -118,10 +142,11 @@ class EditorViewModelTest {
     private class ExecutionEngine : DrawingExecutionEngine {
         val progress = MutableStateFlow(DrawingProgress(0, 0, DrawingProgress.State.IDLE))
         var starts = 0
-        override suspend fun startDrawing(drawing: ProcessedDrawing, configuration: DrawingConfiguration) { starts++ }
+        override suspend fun startDrawing(drawing: ProcessedDrawing, configuration: DrawingConfiguration, execution: DrawingExecutionConfiguration) { starts++ }
         override suspend fun pauseDrawing() {}
         override suspend fun resumeDrawing() {}
-        override suspend fun stopDrawing() {}
+        override suspend fun stopDrawing() { error("Must not control global run") }
+        override suspend fun cancelDrawing() { error("Must not control global run") }
         override fun observeProgress(): Flow<DrawingProgress> = progress
     }
 
@@ -138,7 +163,7 @@ class EditorViewModelTest {
             preparePreview = PrepareEditorPreviewUseCase(repo, ProcessImageUseCase(imageEngine)),
             validateInput = ValidateEditorInputUseCase(repo),
             executeDrawing = ExecuteDrawingUseCase(
-                ConsumeTokensUseCase(tokens),
+                ReserveTokensUseCase(tokens),
                 executionEngine,
                 ExecutionPreflightUseCase(calibration, calibration),
             ),
@@ -180,16 +205,17 @@ class EditorViewModelTest {
         val state = f.viewModel.uiState.value
         assertIs<ExecutionPhase.PreviewReady>(state.phase)
         assertEquals(15, state.estimatedCost)
-        assertEquals(DrawingComplexity.DETAILED, (state.phase as ExecutionPhase.PreviewReady).drawing.complexity)
+        assertEquals(DrawingComplexity.DETAILED, state.complexity)
         assertEquals(null, state.validationIssue)
         assertEquals(false, state.requiresPermissions)
-        assertTrue(state.canConfirm)
+        assertFalse(state.canConfirm)
+        assertTrue(state.canSave)
         // Processing alone never charges.
-        assertTrue(f.tokens.charges.isEmpty())
+        assertTrue(f.tokens.reserveCalls.isEmpty())
     }
 
     @Test
-    fun confirmChargesExactlyOnceForTheSameOperation() = runTest(dispatcher) {
+    fun confirmFailsClosedWithZeroTokenMovementAndKeepsPreview() = runTest(dispatcher) {
         val f = Fixture()
         dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.SelectImage("content://img/1", 100, 100))
@@ -202,10 +228,12 @@ class EditorViewModelTest {
         // A repeated confirm (double tap) must not charge again or start again.
         f.viewModel.onEvent(EditorEvent.ConfirmExecution)
         dispatcher.scheduler.advanceUntilIdle()
-        assertEquals(listOf(3 to f.tokens.charges.single().second), f.tokens.charges)
-        assertEquals(47, f.tokens.balance.value.available)
-        assertEquals(1, f.executionEngine.starts)
-        assertEquals(1, f.repo.projects.value.size)
+        assertTrue(f.tokens.reserveCalls.isEmpty())
+        assertEquals(50, f.tokens.balance.value.available)
+        assertEquals(0, f.executionEngine.starts)
+        assertTrue(f.repo.projects.value.isEmpty())
+        assertIs<ExecutionPhase.PreviewReady>(f.viewModel.uiState.value.phase)
+        assertIs<EditorEffect.ShowMessage>(f.viewModel.effects.first())
     }
 
     @Test
@@ -222,7 +250,7 @@ class EditorViewModelTest {
         assertEquals(false, state.canConfirm)
         f.viewModel.onEvent(EditorEvent.ConfirmExecution)
         dispatcher.scheduler.advanceUntilIdle()
-        assertTrue(f.tokens.charges.isEmpty())
+        assertTrue(f.tokens.reserveCalls.isEmpty())
         assertEquals(0, f.executionEngine.starts)
     }
 
@@ -251,11 +279,11 @@ class EditorViewModelTest {
         val phase = f.viewModel.uiState.value.phase
         assertIs<ExecutionPhase.Failed>(phase)
         assertEquals("no paths found", phase.reason)
-        assertTrue(f.tokens.charges.isEmpty())
+        assertTrue(f.tokens.reserveCalls.isEmpty())
     }
 
     @Test
-    fun invalidCalibrationBlocksProcessing() = runTest(dispatcher) {
+    fun previewWorksBeforeCalibrationAndPermissions() = runTest(dispatcher) {
         val f = Fixture(validCalibration = false)
         dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.SelectImage("content://img/1", 100, 100))
@@ -263,23 +291,24 @@ class EditorViewModelTest {
         f.viewModel.onEvent(EditorEvent.Process)
         dispatcher.scheduler.advanceUntilIdle()
         val state = f.viewModel.uiState.value
-        // The stored calibration exists but does not match the current display.
-        assertEquals(EditorValidationIssue.CALIBRATION_INVALID, state.validationIssue)
-        assertEquals(0, f.imageEngine.calls)
-        assertTrue(f.tokens.charges.isEmpty())
+        assertIs<ExecutionPhase.PreviewReady>(state.phase)
+        assertEquals(null, state.validationIssue)
+        assertEquals(1, f.imageEngine.calls)
+        assertTrue(f.tokens.reserveCalls.isEmpty())
     }
 
     @Test
-    fun templateSelectionUsesTemplatePathsAndRunsThroughProgressToCompleted() = runTest(dispatcher) {
+    fun templateSelectionUsesStoredRatioStyleAndExplicitSaveWithoutExecution() = runTest(dispatcher) {
         val f = Fixture()
         f.repo.templates.value = listOf(
             DrawingTemplate(
-                "t1", "Cat", DrawingCategory.ANIMALS, DrawingComplexity.SIMPLE,
-                listOf(DrawingPath(listOf(DrawingPoint(0f, 0f), DrawingPoint(1f, 1f)))),
+                "t1", "Cat", DrawingCategory.CUTE_DOODLES, DrawingStyle.SKETCH, DrawingComplexity.SIMPLE, "file:///thumb/t1",
             ),
         )
         dispatcher.scheduler.advanceUntilIdle()
+        f.repo.templateDrawings["t1"] = ProcessedDrawing(listOf(DrawingPath(listOf(DrawingPoint(0f, 0f), DrawingPoint(1f, 1f)))), 2.5f)
         f.viewModel.onEvent(EditorEvent.SelectTemplate("t1"))
+        dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.ComplexityChanged(DrawingComplexity.HIGH_DETAIL))
         dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.Process)
@@ -287,17 +316,24 @@ class EditorViewModelTest {
         assertEquals(25, f.viewModel.uiState.value.estimatedCost)
         f.viewModel.onEvent(EditorEvent.ConfirmExecution)
         dispatcher.scheduler.advanceUntilIdle()
-        assertIs<ExecutionPhase.Running>(f.viewModel.uiState.value.phase)
-
+        val preview = assertIs<ExecutionPhase.PreviewReady>(f.viewModel.uiState.value.phase)
+        assertEquals(2.5f, preview.drawing.aspectRatio)
+        assertEquals(DrawingStyle.SKETCH, f.viewModel.uiState.value.style)
         f.executionEngine.progress.value = DrawingProgress(1, 1, DrawingProgress.State.COMPLETED)
         dispatcher.scheduler.advanceUntilIdle()
-        assertIs<ExecutionPhase.Completed>(f.viewModel.uiState.value.phase)
-        assertEquals(25, f.tokens.balance.value.available)
-        assertNotNull(f.repo.projects.value.single().drawing)
+        assertIs<ExecutionPhase.PreviewReady>(f.viewModel.uiState.value.phase)
+        f.viewModel.onEvent(EditorEvent.Save("Template artwork"))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(50, f.tokens.balance.value.available)
+        val project = f.repo.projects.value.single()
+        assertEquals(ProjectSource.Template("t1"), project.source)
+        assertEquals(DrawingComplexity.HIGH_DETAIL, project.complexity)
+        assertEquals(preview.drawing, f.repo.drawings[project.id])
+        assertEquals(0, f.imageEngine.calls)
     }
 
     @Test
-    fun cancelStopsExecutionAndKeepsTheChargeSingle() = runTest(dispatcher) {
+    fun stopAndCancelDoNotControlAnAmbiguousGlobalRun() = runTest(dispatcher) {
         val f = Fixture()
         dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.SelectImage("content://img/1", 100, 100))
@@ -306,15 +342,16 @@ class EditorViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.ConfirmExecution)
         dispatcher.scheduler.advanceUntilIdle()
-        assertTrue(f.viewModel.uiState.value.canCancel)
+        assertFalse(f.viewModel.uiState.value.canCancel)
+        f.viewModel.onEvent(EditorEvent.Stop)
         f.viewModel.onEvent(EditorEvent.Cancel)
         dispatcher.scheduler.advanceUntilIdle()
-        assertIs<ExecutionPhase.Cancelled>(f.viewModel.uiState.value.phase)
-        assertEquals(1, f.tokens.charges.size)
+        assertIs<ExecutionPhase.PreviewReady>(f.viewModel.uiState.value.phase)
+        assertTrue(f.tokens.reserveCalls.isEmpty())
     }
 
     @Test
-    fun engineFailureSurfacesAsFailedState() = runTest(dispatcher) {
+    fun unrelatedGlobalEngineFailureCannotOverwritePreview() = runTest(dispatcher) {
         val f = Fixture()
         dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.SelectImage("content://img/1", 100, 100))
@@ -323,10 +360,106 @@ class EditorViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         f.viewModel.onEvent(EditorEvent.ConfirmExecution)
         dispatcher.scheduler.advanceUntilIdle()
-        f.executionEngine.progress.value = DrawingProgress(0, 1, DrawingProgress.State.FAILED, "gesture rejected")
+        f.executionEngine.progress.value = DrawingProgress(0, 1, DrawingProgress.State.FAILED, DrawingFailure.DISPATCH_REJECTED, "gesture rejected")
         dispatcher.scheduler.advanceUntilIdle()
         val phase = f.viewModel.uiState.value.phase
-        assertIs<ExecutionPhase.Failed>(phase)
-        assertEquals("gesture rejected", phase.reason)
+        assertIs<ExecutionPhase.PreviewReady>(phase)
+        assertTrue(f.tokens.reserveCalls.isEmpty())
+    }
+
+    @Test fun directTemplateInitializationAndUnavailableDrawingAreExplicit() = runTest(dispatcher) {
+        val f = Fixture(); dispatcher.scheduler.advanceUntilIdle()
+        f.repo.templates.value = listOf(DrawingTemplate("t", "Artwork", DrawingCategory.MINIMAL,
+            DrawingStyle.MONOCHROME, DrawingComplexity.SIMPLE, "file:///thumb"))
+        f.viewModel.onEvent(EditorEvent.SelectTemplate("t")); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(EditorValidationIssue.TEMPLATE_EMPTY, f.viewModel.uiState.value.validationIssue)
+        val drawing = ProcessedDrawing(listOf(DrawingPath(listOf(DrawingPoint(0f, 0f), DrawingPoint(1f, 1f)))), 3f)
+        f.repo.templateDrawings["t"] = drawing
+        f.viewModel.onEvent(EditorEvent.SelectTemplate("t")); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(drawing, assertIs<ExecutionPhase.PreviewReady>(f.viewModel.uiState.value.phase).drawing)
+        assertEquals(DrawingStyle.MONOCHROME, f.viewModel.uiState.value.style)
+        assertEquals(3, f.viewModel.uiState.value.estimatedCost)
+        assertEquals(0, f.imageEngine.calls)
+        assertTrue(f.tokens.reserveCalls.isEmpty())
+    }
+
+    @Test fun loadProjectReloadsStoredStrokesAndNotFoundIsExplicit() = runTest(dispatcher) {
+        val f = Fixture(); dispatcher.scheduler.advanceUntilIdle()
+        val project = DrawingProject("p1", "Stored", ProjectSource.Image("content://old"), DrawingStyle.CARTOON, DrawingComplexity.HIGH_DETAIL, 1)
+        val drawing = ProcessedDrawing(listOf(DrawingPath(listOf(DrawingPoint(0f, 0f), DrawingPoint(1f, 1f)))), 1.7f)
+        f.repo.projects.value = listOf(project); f.repo.drawings["p1"] = drawing
+        f.viewModel.onEvent(EditorEvent.LoadProject("p1")); dispatcher.scheduler.advanceUntilIdle()
+        val state = f.viewModel.uiState.value
+        assertEquals(EditorSelection.ImageReference("content://old"), state.selection)
+        assertEquals(drawing, assertIs<ExecutionPhase.PreviewReady>(state.phase).drawing)
+        assertEquals(DrawingStyle.CARTOON, state.style); assertEquals(25, state.estimatedCost)
+        assertEquals(DrawingSpeed.NATURAL, state.speed) // Default current preference, not persisted restoration.
+        assertEquals(0, f.imageEngine.calls)
+        f.viewModel.onEvent(EditorEvent.RetryPrerequisites); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(state.phase, f.viewModel.uiState.value.phase)
+        f.viewModel.onEvent(EditorEvent.Process); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(EditorValidationIssue.IMAGE_METADATA_REQUIRED, f.viewModel.uiState.value.validationIssue)
+        assertEquals(0, f.imageEngine.calls)
+        f.viewModel.onEvent(EditorEvent.LoadProject("missing")); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(EditorValidationIssue.SOURCE_NOT_FOUND, f.viewModel.uiState.value.validationIssue)
+        assertTrue(f.tokens.reserveCalls.isEmpty())
+    }
+
+    @Test fun supersededProcessingSuccessAndFailureCannotOverwriteNewSource() = runTest(dispatcher) {
+        for (fail in listOf(false, true)) {
+            val f = Fixture(); dispatcher.scheduler.advanceUntilIdle()
+            val release = CompletableDeferred<Unit>()
+            f.imageEngine.handler = { input ->
+                if (input.uri.endsWith("old")) withContext(NonCancellable) {
+                    release.await()
+                    if (fail) error("obsolete error")
+                }
+                ProcessedDrawing(listOf(DrawingPath(listOf(DrawingPoint(0f, 0f), DrawingPoint(1f, 1f)))), if (input.uri.endsWith("old")) 1f else 2f)
+            }
+            f.viewModel.onEvent(EditorEvent.SelectImage("content://old", 100, 100)); dispatcher.scheduler.runCurrent()
+            f.viewModel.onEvent(EditorEvent.Process); dispatcher.scheduler.runCurrent()
+            f.viewModel.onEvent(EditorEvent.SelectImage("content://new", 200, 100)); dispatcher.scheduler.runCurrent()
+            f.viewModel.onEvent(EditorEvent.Process); dispatcher.scheduler.runCurrent()
+            release.complete(Unit); dispatcher.scheduler.advanceUntilIdle()
+            val state = f.viewModel.uiState.value
+            assertEquals(EditorSelection.Image("content://new", 200, 100), state.selection)
+            assertEquals(2f, assertIs<ExecutionPhase.PreviewReady>(state.phase).drawing.aspectRatio)
+            assertEquals(null, state.message)
+            assertTrue(f.tokens.reserveCalls.isEmpty())
+        }
+    }
+
+    @Test fun supersededTemplateValidationCannotOverwriteImageSelection() = runTest(dispatcher) {
+        val f = Fixture(); dispatcher.scheduler.advanceUntilIdle()
+        val release = CompletableDeferred<Unit>()
+        f.repo.lookup = { withContext(NonCancellable) { release.await(); throw IllegalStateException("obsolete lookup") } }
+        f.viewModel.onEvent(EditorEvent.SelectTemplate("old"))
+        f.viewModel.onEvent(EditorEvent.ComplexityChanged(DrawingComplexity.DETAILED))
+        dispatcher.scheduler.runCurrent()
+        f.viewModel.onEvent(EditorEvent.SelectImage("content://new", 100, 100)); dispatcher.scheduler.runCurrent()
+        f.viewModel.onEvent(EditorEvent.Process); dispatcher.scheduler.runCurrent()
+        release.complete(Unit); dispatcher.scheduler.advanceUntilIdle()
+        assertIs<ExecutionPhase.PreviewReady>(f.viewModel.uiState.value.phase)
+        assertEquals(null, f.viewModel.uiState.value.message)
+    }
+
+    @Test fun saveIsExplicitAndRetryPreservesValidPreviewAndCurrentPreferences() = runTest(dispatcher) {
+        val f = Fixture(); dispatcher.scheduler.advanceUntilIdle()
+        f.viewModel.onEvent(EditorEvent.SelectImage("content://img", 100, 100)); dispatcher.scheduler.advanceUntilIdle()
+        f.viewModel.onEvent(EditorEvent.StyleChanged(DrawingStyle.CARTOON)); dispatcher.scheduler.advanceUntilIdle()
+        f.viewModel.onEvent(EditorEvent.SpeedChanged(DrawingSpeed.FAST))
+        f.viewModel.onEvent(EditorEvent.Process); dispatcher.scheduler.advanceUntilIdle()
+        val old = f.viewModel.uiState.value
+        assertTrue(f.repo.projects.value.isEmpty())
+        f.viewModel.onEvent(EditorEvent.RetryPrerequisites); dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(old.phase, f.viewModel.uiState.value.phase)
+        f.viewModel.onEvent(EditorEvent.Save("  My artwork  ")); dispatcher.scheduler.advanceUntilIdle()
+        val project = f.repo.projects.value.single()
+        assertEquals("My artwork", project.name); assertEquals(DrawingStyle.CARTOON, project.style)
+        assertEquals(ProjectSource.Image("content://img"), project.source)
+        assertEquals(EditorEffect.ProjectSaved(project.id), f.viewModel.effects.first())
+        assertEquals(DrawingSpeed.FAST, f.viewModel.uiState.value.speed)
+        assertEquals(null, old.projectId)
+        assertTrue(f.tokens.reserveCalls.isEmpty())
     }
 }

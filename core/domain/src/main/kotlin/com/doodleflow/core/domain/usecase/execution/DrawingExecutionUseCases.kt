@@ -5,7 +5,14 @@ import com.doodleflow.core.domain.engine.DrawingExecutionEngine
 import com.doodleflow.core.domain.engine.OverlayCalibrationManager
 import com.doodleflow.core.domain.repository.CalibrationRepository
 import com.doodleflow.core.domain.repository.TokenRepository
-import com.doodleflow.core.domain.usecase.tokens.ConsumeTokensUseCase
+import com.doodleflow.core.domain.usecase.tokens.ReserveTokensUseCase
+import com.doodleflow.core.domain.access.GestureDispatcher
+import com.doodleflow.core.domain.access.AccessibilityStatus
+import com.doodleflow.core.model.TokenBalance
+import com.doodleflow.core.model.DrawingProject
+import com.doodleflow.core.domain.pricing.TokenPricing
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.doodleflow.core.model.DrawingConfiguration
 import com.doodleflow.core.model.DrawingProgress
 import com.doodleflow.core.model.ProcessedDrawing
@@ -13,7 +20,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Why a preflight check failed. */
-enum class PreflightFailure { NOT_CALIBRATED, CALIBRATION_INVALID, OVERLAY_NOT_READY }
+enum class PreflightFailure {
+    DRAWING_NOT_READY, NOT_CALIBRATED, CALIBRATION_INVALID, DISPATCHER_UNAVAILABLE,
+    OVERLAY_NOT_READY, OVERLAY_READINESS_UNAVAILABLE, INSUFFICIENT_TOKENS,
+}
 
 sealed interface PreflightResult {
     data object Ready : PreflightResult
@@ -27,9 +37,26 @@ sealed interface PreflightResult {
 class ExecutionPreflightUseCase(
     private val calibrationRepository: CalibrationRepository,
     private val calibrationManager: OverlayCalibrationManager,
+    private val dispatcher: GestureDispatcher? = null,
+    private val tokenRepository: TokenRepository? = null,
 ) {
-    suspend operator fun invoke(overlayReady: Boolean = true): PreflightResult {
-        if (calibrationRepository.getCalibration() == null) {
+    /** Legacy readiness entry point remains fail-closed without a processed drawing. */
+    suspend operator fun invoke(overlayReady: Boolean = true): PreflightResult =
+        PreflightResult.NotReady(PreflightFailure.DRAWING_NOT_READY, "A processed drawing is required")
+
+    suspend operator fun invoke(
+        drawing: ProcessedDrawing?,
+        cost: Int,
+        balance: TokenBalance? = null,
+        overlayReady: Boolean? = null,
+    ): PreflightResult {
+        currentCoroutineContext().ensureActive()
+        require(cost > 0) { "Token cost must be positive" }
+        if (drawing == null || drawing.paths.isEmpty()) {
+            return PreflightResult.NotReady(PreflightFailure.DRAWING_NOT_READY, "A processed drawing is required")
+        }
+        val calibration = calibrationRepository.getCalibration()
+        if (calibration == null) {
             return PreflightResult.NotReady(PreflightFailure.NOT_CALIBRATED, "Overlay calibration is missing")
         }
         val valid = try {
@@ -42,22 +69,32 @@ class ExecutionPreflightUseCase(
                 error.message ?: "Calibration is invalid",
             )
         }
-        if (!valid) {
+        if (!valid || !calibration.liesWithinScreen()) {
             return PreflightResult.NotReady(
                 PreflightFailure.CALIBRATION_INVALID,
                 "Calibration does not match the current display",
             )
         }
-        if (!overlayReady) {
+        if (dispatcher?.currentStatus() != AccessibilityStatus.CONNECTED) {
+            return PreflightResult.NotReady(PreflightFailure.DISPATCHER_UNAVAILABLE, "Accessibility service is not connected")
+        }
+        val available = tokenRepository?.getBalance() ?: balance
+        if (available == null || available.available < cost) {
+            return PreflightResult.NotReady(PreflightFailure.INSUFFICIENT_TOKENS, "Token balance does not cover this drawing")
+        }
+        if (overlayReady == false) {
             return PreflightResult.NotReady(PreflightFailure.OVERLAY_NOT_READY, "Overlay is not ready")
         }
-        return PreflightResult.Ready
+        // A caller-supplied Boolean is not the existing domain abstraction required for execution.
+        // No frozen domain contract exposes live overlay readiness. Never report Ready on that basis.
+        return PreflightResult.NotReady(PreflightFailure.OVERLAY_READINESS_UNAVAILABLE,
+            "Live overlay readiness has no domain contract")
     }
 }
 
 /** What [ExecuteDrawingUseCase] did. */
 sealed interface ExecutionOutcome {
-    /** Tokens were charged and the engine accepted the run. */
+    /** Legacy result retained for source compatibility; never emitted while execution is gated. */
     data object Started : ExecutionOutcome
     /** The balance did not cover the cost; nothing was charged and the engine was not started. */
     data object InsufficientTokens : ExecutionOutcome
@@ -68,37 +105,18 @@ sealed interface ExecutionOutcome {
      * Nothing was charged again and the engine was not started a second time.
      */
     data object AlreadyCharged : ExecutionOutcome
+    /** Safety contracts are incomplete. No engine operation or token movement occurred. */
+    data class Unavailable(val detail: String) : ExecutionOutcome
 }
 
 /**
- * Owns the token lifecycle around one drawing execution.
- *
- * **Reservation policy against the current frozen contract.** `TokenRepository` only offers
- * `consumeTokens(amount, referenceId)`: it charges immediately, atomically with the balance
- * check, and is idempotent per `referenceId`. It has no reserve / commit / release API, so
- * this class does not pretend to reserve: it performs one charge, keyed by a stable
- * reference id, and never issues a second charge for the same reference.
- *
- *  1. validate input (no charge on failure),
- *  2. preflight: calibration valid, overlay ready (no charge on failure),
- *  3. charge once via [ConsumeTokensUseCase] (idempotent per [referenceId]),
- *  4. start the engine.
- *
- * Failure handling with the current contract:
- * - insufficient balance -> [ExecutionOutcome.InsufficientTokens], engine not started;
- * - `startDrawing` throws -> the charge has already happened and there is no refund API in
- *   the contract, so the charge stands and the reference stays used: a retry with the same
- *   reference is NOT charged twice (the repository returns success without charging), it
- *   simply tries to start again. Refunding a failed start requires the reserve/release
- *   contract change described in `agent-reports/agent-03-report.md`;
- * - cancellation during the charge -> the repository's idempotency decides; a retry with the
- *   same reference cannot double-charge.
- *
- * The reference id must be stable for the operation (the project id or the run id chosen
- * when the user confirmed), never a fresh random value per call.
+ * Deliberately unavailable until durable pre-reservation attempt persistence, run-attributed
+ * engine progress/start ownership, live overlay readiness and genuine :app startup recovery
+ * are finalized. PENDING replay is not proof of an unstarted run. Never reserve, release,
+ * settle global progress or start an ambiguously owned run. Legacy entry points fail closed.
  */
 class ExecuteDrawingUseCase(
-    private val consumeTokens: ConsumeTokensUseCase,
+    private val reserveTokens: ReserveTokensUseCase,
     private val engine: DrawingExecutionEngine,
     private val preflight: ExecutionPreflightUseCase,
 ) {
@@ -109,30 +127,22 @@ class ExecuteDrawingUseCase(
         referenceId: String,
         overlayReady: Boolean = true,
     ): ExecutionOutcome {
+        currentCoroutineContext().ensureActive()
         require(cost > 0) { "Token cost must be positive" }
         require(referenceId.isNotBlank()) { "Execution referenceId must not be blank" }
-        if (drawing.paths.isEmpty()) {
-            throw DoodleFlowException.DrawingExecution("Drawing has no paths to execute")
-        }
+        return ExecutionOutcome.Unavailable(UNAVAILABLE_REASON)
+    }
 
-        when (val check = preflight(overlayReady)) {
-            is PreflightResult.NotReady -> return ExecutionOutcome.NotReady(check.failure, check.detail)
-            PreflightResult.Ready -> Unit
-        }
+    /** Canonical project-priced entry point; also unavailable, including on PENDING replay. */
+    suspend operator fun invoke(
+        project: DrawingProject,
+        drawing: ProcessedDrawing,
+        configuration: DrawingConfiguration,
+        referenceId: String,
+    ): ExecutionOutcome = invoke(drawing, configuration, TokenPricing.costFor(project.complexity), referenceId)
 
-        val charged = consumeTokens(cost, referenceId)
-        if (!charged) return ExecutionOutcome.InsufficientTokens
-
-        try {
-            engine.startDrawing(drawing, configuration)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (expected: DoodleFlowException.DrawingExecution) {
-            throw expected
-        } catch (error: Exception) {
-            throw DoodleFlowException.DrawingExecution(error.message ?: "Drawing could not start", error)
-        }
-        return ExecutionOutcome.Started
+    companion object {
+        const val UNAVAILABLE_REASON = "Execution disabled: durable attempt persistence, run ownership and live readiness are unresolved"
     }
 }
 
@@ -151,4 +161,9 @@ class ResumeDrawingUseCase(private val engine: DrawingExecutionEngine) {
 
 class StopDrawingUseCase(private val engine: DrawingExecutionEngine) {
     suspend operator fun invoke() = engine.stopDrawing()
+}
+
+/** Immediate abort, distinct from graceful Stop. Only a proven run owner may invoke this. */
+class CancelDrawingUseCase(private val engine: DrawingExecutionEngine) {
+    suspend operator fun invoke() = engine.cancelDrawing()
 }

@@ -6,6 +6,8 @@ import com.doodleflow.core.domain.engine.OverlayCalibrationManager
 import com.doodleflow.core.domain.repository.CalibrationRepository
 import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.TokenRepository
+import com.doodleflow.core.model.*
+import com.doodleflow.core.domain.access.*
 import com.doodleflow.core.model.BrushConfiguration
 import com.doodleflow.core.model.CanvasBounds
 import com.doodleflow.core.model.CanvasConfiguration
@@ -39,21 +41,70 @@ class FakeDrawingRepository : DrawingRepository {
         projects.value = projects.value.filterNot { it.id == project.id } + project
     }
     override fun observeProjects(): Flow<List<DrawingProject>> = projects.asStateFlow()
+    val drawings = mutableMapOf<String, ProcessedDrawing>()
+    val templateDrawings = mutableMapOf<String, ProcessedDrawing>()
+    override suspend fun getProject(projectId: String) = projects.value.find { it.id == projectId }
+    override suspend fun loadDrawing(projectId: String) = drawings[projectId]
+    override suspend fun saveDrawing(projectId: String, drawing: ProcessedDrawing) { drawings[projectId] = drawing }
+    override suspend fun loadTemplateDrawing(templateId: String) = templateDrawings[templateId]
+    override suspend fun deleteProject(projectId: String) {
+        projects.value = projects.value.filterNot { it.id == projectId }; drawings.remove(projectId)
+    }
 }
 
 class FakeTokenRepository(initial: Int = 50) : TokenRepository {
     val balance = MutableStateFlow(TokenBalance(initial))
-    val charges = mutableListOf<Pair<Int, String>>()
-    private val charged = mutableMapOf<String, Int>()
+    val reserveCalls = mutableListOf<Pair<Int, String>>()
+    private val reservations = mutableMapOf<String, TokenReservation>()
+    var beforeReserve: suspend () -> Unit = {}
+    var broadSweeps = 0
+    var staleSweeps = 0
     override fun observeBalance(): Flow<TokenBalance> = balance.asStateFlow()
-    override suspend fun consumeTokens(amount: Int, referenceId: String): Boolean {
-        charged[referenceId]?.let { return true } // idempotent per reference
-        if (balance.value.available < amount) return false
-        charged[referenceId] = amount
-        charges += amount to referenceId
-        balance.value = TokenBalance(balance.value.available - amount)
+    override suspend fun getBalance() = balance.value
+    override suspend fun reserveTokens(amount: Int, referenceId: String, ttlMillis: Long): ReservationOutcome {
+        beforeReserve()
+        reserveCalls += amount to referenceId
+        reservations[referenceId]?.let {
+            return if (it.amount == amount) ReservationOutcome.Replayed(it) else ReservationOutcome.Conflict(it, amount)
+        }
+        if (balance.value.available < amount) return ReservationOutcome.Insufficient(amount, balance.value.available)
+        val reservation = TokenReservation("r${reservations.size}", referenceId, amount, ReservationState.PENDING, 0, ttlMillis)
+        reservations[referenceId] = reservation
+        balance.value = TokenBalance(balance.value.available - amount, balance.value.reserved + amount)
+        return ReservationOutcome.Reserved(reservation)
+    }
+    override suspend fun commitReservation(reservationId: String): Boolean {
+        val entry = reservations.entries.find { it.value.id == reservationId } ?: return false
+        if (entry.value.state == ReservationState.COMMITTED) return true
+        if (entry.value.state != ReservationState.PENDING) return false
+        balance.value = balance.value.copy(reserved = balance.value.reserved - entry.value.amount)
+        entry.setValue(entry.value.copy(state = ReservationState.COMMITTED))
         return true
     }
+    override suspend fun releaseReservation(reservationId: String): Boolean {
+        val entry = reservations.entries.find { it.value.id == reservationId } ?: return false
+        if (entry.value.state == ReservationState.COMMITTED) return false
+        if (entry.value.state == ReservationState.PENDING) {
+            balance.value = TokenBalance(balance.value.available + entry.value.amount, balance.value.reserved - entry.value.amount)
+            entry.setValue(entry.value.copy(state = ReservationState.RELEASED))
+        }
+        return true
+    }
+    override suspend fun findReservationByReference(referenceId: String) = reservations[referenceId]
+    override suspend fun getReservation(reservationId: String) = reservations.values.find { it.id == reservationId }
+    override suspend fun getPendingReservations() = reservations.values.filter { it.state == ReservationState.PENDING }
+    override suspend fun releasePendingReservations(): Int {
+        broadSweeps++
+        val pending = getPendingReservations(); pending.forEach { releaseReservation(it.id) }; return pending.size
+    }
+    override suspend fun expireStaleReservations(nowMillis: Long): Int {
+        staleSweeps++
+        val stale = reservations.values.filter { it.isStale(nowMillis) }
+        stale.forEach { releaseReservation(it.id); reservations[it.referenceId] = it.copy(state = ReservationState.EXPIRED) }
+        return stale.size
+    }
+    override suspend fun grantInitialBalance() = false
+    override fun observeTransactions(limit: Int): Flow<List<TokenTransaction>> = MutableStateFlow(emptyList())
 }
 
 class FakeImageProcessingEngine : ImageProcessingEngine {
@@ -69,40 +120,55 @@ class FakeExecutionEngine : DrawingExecutionEngine {
     var onStart: () -> Unit = {}
     val progress = MutableStateFlow(DrawingProgress(0, 0, DrawingProgress.State.IDLE))
     val started = mutableListOf<ProcessedDrawing>()
-    override suspend fun startDrawing(drawing: ProcessedDrawing, configuration: DrawingConfiguration) {
+    override suspend fun startDrawing(drawing: ProcessedDrawing, configuration: DrawingConfiguration, execution: DrawingExecutionConfiguration) {
         onStart()
         started += drawing
     }
-    override suspend fun pauseDrawing() {}
-    override suspend fun resumeDrawing() {}
-    override suspend fun stopDrawing() {}
+    var pauses = 0; var resumes = 0; var stops = 0; var cancels = 0
+    override suspend fun pauseDrawing() { pauses++ }
+    override suspend fun resumeDrawing() { resumes++ }
+    override suspend fun stopDrawing() { stops++ }
+    override suspend fun cancelDrawing() { cancels++ }
     override fun observeProgress(): Flow<DrawingProgress> = progress.asStateFlow()
 }
 
-class FakeCalibrationStore(private var stored: OverlayCalibration? = null) : CalibrationRepository, OverlayCalibrationManager {
-    override suspend fun saveCalibration(calibration: OverlayCalibration) { stored = calibration }
-    override suspend fun getCalibration(): OverlayCalibration? = stored
-    override suspend fun validateCalibration(): Boolean = stored != null
+class FakeCalibrationStore(stored: OverlayCalibration? = null) : CalibrationRepository, OverlayCalibrationManager {
+    val calibration = MutableStateFlow(stored)
+    var valid = true
+    override suspend fun saveCalibration(calibration: OverlayCalibration) { this.calibration.value = calibration }
+    override suspend fun getCalibration(): OverlayCalibration? = calibration.value
+    override suspend fun clearCalibration() { calibration.value = null }
+    override fun observeCalibration(): Flow<OverlayCalibration?> = calibration
+    override suspend fun validateCalibration(): Boolean = valid && calibration.value?.liesWithinScreen() == true
+    override suspend fun getValidCalibration() = if (validateCalibration()) calibration.value else null
+}
+
+class FakeGestureDispatcher(var status: AccessibilityStatus = AccessibilityStatus.CONNECTED) : GestureDispatcher {
+    override fun currentStatus() = status
+    override fun isReady() = status == AccessibilityStatus.CONNECTED
+    override fun observeStatus(): Flow<AccessibilityStatus> = MutableStateFlow(status)
+    override suspend fun dispatch(stroke: GestureStroke) = DispatchOutcome.Completed
+    override fun cancelActiveStroke() {}
 }
 
 fun sampleCalibration() = OverlayCalibration(
     screen = ScreenMetrics(1080, 1920, 420),
     canvas = CanvasConfiguration(CanvasBounds(0, 100, 1080, 1500)),
     palette = ColorPaletteConfiguration(listOf(ScreenPoint(10f, 10f))),
-    brush = BrushConfiguration(ScreenPoint(20f, 20f)),
+    brush = BrushConfiguration(BrushTrack(ScreenPoint(20f, 20f), ScreenPoint(30f, 20f)), 0, 3),
     calibratedAtMillis = 1L,
 )
 
 fun sampleDrawing(paths: Int = 1) = ProcessedDrawing(
     paths = List(paths) { com.doodleflow.core.model.DrawingPath(listOf(DrawingPoint(0.1f, 0.1f), DrawingPoint(0.9f, 0.9f))) },
     aspectRatio = 1f,
-    complexity = com.doodleflow.core.model.DrawingComplexity.MEDIUM,
 )
 
-fun sampleTemplate(id: String = "t1", category: DrawingCategory = DrawingCategory.ANIMALS) = DrawingTemplate(
+fun sampleTemplate(id: String = "t1", category: DrawingCategory = DrawingCategory.CUTE_DOODLES) = DrawingTemplate(
     id = id,
     name = "Template $id",
     category = category,
     complexity = com.doodleflow.core.model.DrawingComplexity.SIMPLE,
-    paths = sampleDrawing().paths,
+    style = DrawingStyle.SKETCH,
+    thumbnailUri = "file:///thumb/$id",
 )

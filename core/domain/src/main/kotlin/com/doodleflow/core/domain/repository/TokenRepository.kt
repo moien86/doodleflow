@@ -40,7 +40,7 @@ interface TokenRepository {
      * Debits [amount] from the available balance into a hold identified by [referenceId].
      *
      * [referenceId] is the durable execution reference: it must be reproducible after process death, so
-     * the caller generates it once, persists it with the project before starting the run, and reuses it
+     * the caller generates it once, persists its project association before reserving, and reuses it
      * for that run's whole life. See the settlement matrix in `docs/CONTRACT_CHECKPOINT.md`.
      *
      * Returns [ReservationOutcome.Insufficient] without writing anything when the available balance is
@@ -76,21 +76,15 @@ interface TokenRepository {
 
     /**
      * Releases every PENDING hold and returns how many were released.
-     *
-     * This is the process-death recovery sweep, and the answer to "which side owns expiry":
-     * the *rule* is owned by `TokenPricing.RESERVATION_TTL_MILLIS` (Architect), the *storage and the
-     * transition* by this repository (Dev 4), and the *invocation* by the token coordinator use case
-     * (Dev 3), which must call it once at application start and again before every reserve.
-     *
-     * At application start no run can be in flight, so every PENDING hold found then belongs to a dead
-     * process and returning its tokens is a release, not a refund.
+     * Dev 3 invokes this once at process startup, behind a barrier before any run may start.
+     * Never invoke during live execution or before each reserve: it also releases active holds.
      */
     suspend fun releasePendingReservations(): Int
 
     /**
      * Releases PENDING holds whose `expiresAtMillis` has passed, for a run that hung without ever
      * finishing in a live process. Returns the number released. [releasePendingReservations] is the
-     * broader sweep; this one is time-bounded.
+     * broader startup-only sweep; Dev 3 invokes this time-bounded sweep before each reserve.
      */
     suspend fun expireStaleReservations(nowMillis: Long): Int
 

@@ -10,7 +10,7 @@ enum class ReservationState { PENDING, COMMITTED, RELEASED, EXPIRED }
 
 /**
  * A hold against the balance, created by `TokenRepository.reserveTokens`.
- * [referenceId] is unique across all reservations (the run id, normally the project id) and is what
+ * [referenceId] is unique across all reservations (the execution-attempt id, never the bare project id) and is what
  * makes reserving idempotent: a replay with the same reference returns the existing reservation
  * instead of debiting twice.
  * [expiresAtMillis] bounds how long a crashed run can strand tokens; the sweep only ever RELEASEs,

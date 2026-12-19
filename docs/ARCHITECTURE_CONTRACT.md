@@ -107,8 +107,9 @@ The window that cannot be closed: the last gesture lands, and the process dies b
 Ownership of expiry:
 - **Rule:** `TokenPricing.RESERVATION_TTL_MILLIS` (Architect).
 - **Storage and state transition:** `:core:data` (Dev 4) — `expireStaleReservations(now)` and `releasePendingReservations()` are repository-internal transactions.
-- **Invocation:** the token coordinator use case (Dev 3) — once at application start, and again before every reserve. `DoodleFlowApplication.onCreate` must not call the repository directly; it triggers the use case.
-- At application start no run can be in flight, so every PENDING hold found then belongs to a dead process. Releasing it is a return, not a refund.
+- **Invocation:** the token coordinator use case (Dev 3) calls `releasePendingReservations()` once at process startup, behind a barrier completed before any run can start. Before each reserve it calls only `expireStaleReservations(now)`. `DoodleFlowApplication.onCreate` must not call the repository directly; it triggers the use case.
+- Never call the broad sweep before each reserve, during live execution, or on Activity/ViewModel recreation: it also releases other live PENDING holds.
+- At process startup, before any run starts, every PENDING hold belongs to the dead process. Releasing it is a return, not a refund.
 
 ## 5. Calibration data contract
 
@@ -221,6 +222,8 @@ Every entry is a deliberate architecture decision, not drift. Compatibility impa
 | `consumeTokens` replaced by `reserveTokens` / `commitReservation` / `releaseReservation` | Immediate consumption cannot express an interrupted run. Section 4. |
 | New `TokenReservation`, `ReservationState`, `ReservationOutcome`; `TokenBalance` gains `reserved`; `TokenTransaction` gains `type` and a signed `deltaAvailable` | The lifecycle needs a hold entity and a ledger that can reconstruct the balance. |
 | No refund operation exists | The brief forbids fake refunds. A committed spend is final. |
+| Broad recovery is startup-only behind a no-runs barrier; pre-reserve cleanup uses stale expiry only | A broad pre-reserve sweep could release another live run's hold. |
+| Execution-attempt storage option 1 selected; signatures await Dev 3 ratification | Pre-reservation identity needs durable storage without adding device geometry to a project. See checkpoint section 2.1. |
 | `BrushConfiguration` replaces `sizeControlLocation` with `BrushTrack` + size range + `pointFor`/`sizeIndexFor`; loses `strokeDelayMs` | The brief requires track bounds and the size↔position mapping. Timing is execution config, not brush geometry. |
 | `ColorPaletteConfiguration` gains ordering contract and `locationFor` | Positions *and* ordering were required. |
 | `OverlayCalibration` gains `isValidFor` / `liesWithinScreen` | Invalidation on screen change was required. |
@@ -856,7 +859,7 @@ enum class ReservationState { PENDING, COMMITTED, RELEASED, EXPIRED }
 
 /**
  * A hold against the balance, created by `TokenRepository.reserveTokens`.
- * [referenceId] is unique across all reservations (the run id, normally the project id) and is what
+ * [referenceId] is unique across all reservations (the execution-attempt id, never the bare project id) and is what
  * makes reserving idempotent: a replay with the same reference returns the existing reservation
  * instead of debiting twice.
  * [expiresAtMillis] bounds how long a crashed run can strand tokens; the sweep only ever RELEASEs,
@@ -1025,7 +1028,7 @@ interface TokenRepository {
      * Debits [amount] from the available balance into a hold identified by [referenceId].
      *
      * [referenceId] is the durable execution reference: it must be reproducible after process death, so
-     * the caller generates it once, persists it with the project before starting the run, and reuses it
+     * the caller generates it once, persists its project association before reserving, and reuses it
      * for that run's whole life. See the settlement matrix in `docs/CONTRACT_CHECKPOINT.md`.
      *
      * Returns [ReservationOutcome.Insufficient] without writing anything when the available balance is
@@ -1061,21 +1064,15 @@ interface TokenRepository {
 
     /**
      * Releases every PENDING hold and returns how many were released.
-     *
-     * This is the process-death recovery sweep, and the answer to "which side owns expiry":
-     * the *rule* is owned by `TokenPricing.RESERVATION_TTL_MILLIS` (Architect), the *storage and the
-     * transition* by this repository (Dev 4), and the *invocation* by the token coordinator use case
-     * (Dev 3), which must call it once at application start and again before every reserve.
-     *
-     * At application start no run can be in flight, so every PENDING hold found then belongs to a dead
-     * process and returning its tokens is a release, not a refund.
+     * Dev 3 invokes this once at process startup, behind a barrier before any run may start.
+     * Never invoke during live execution or before each reserve: it also releases active holds.
      */
     suspend fun releasePendingReservations(): Int
 
     /**
      * Releases PENDING holds whose `expiresAtMillis` has passed, for a run that hung without ever
      * finishing in a live process. Returns the number released. [releasePendingReservations] is the
-     * broader sweep; this one is time-bounded.
+     * broader startup-only sweep; Dev 3 invokes this time-bounded sweep before each reserve.
      */
     suspend fun expireStaleReservations(nowMillis: Long): Int
 

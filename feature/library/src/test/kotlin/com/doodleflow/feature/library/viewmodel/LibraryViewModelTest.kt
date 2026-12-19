@@ -9,6 +9,11 @@ import com.doodleflow.core.model.DrawingPoint
 import com.doodleflow.core.model.DrawingPath
 import com.doodleflow.core.model.DrawingProject
 import com.doodleflow.core.model.DrawingTemplate
+import com.doodleflow.core.model.*
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -36,27 +41,33 @@ class LibraryViewModelTest {
     /** Counts subscriptions so the test can prove a category change cancels the old collector. */
     private class Repo : DrawingRepository {
         val templates = MutableStateFlow<List<DrawingTemplate>>(emptyList())
+        var failure: Exception? = null
         var subscriptions = 0
         var activeCollectors = 0
         var maxActiveCollectors = 0
         override fun observeTemplates(category: DrawingCategory?): Flow<List<DrawingTemplate>> =
             templates.map { l -> l.filter { category == null || it.category == category } }
-                .onStart { subscriptions++; activeCollectors++; maxActiveCollectors = maxOf(maxActiveCollectors, activeCollectors) }
+                .onStart { subscriptions++; activeCollectors++; maxActiveCollectors = maxOf(maxActiveCollectors, activeCollectors); failure?.let { throw it } }
                 .onCompletion { activeCollectors-- }
         override suspend fun getTemplate(templateId: String): DrawingTemplate? = null
         override suspend fun saveProject(project: DrawingProject) {}
         override fun observeProjects(): Flow<List<DrawingProject>> = MutableStateFlow(emptyList())
+        override suspend fun getProject(projectId: String): DrawingProject? = null
+        override suspend fun deleteProject(projectId: String) {}
+        override suspend fun loadDrawing(projectId: String): ProcessedDrawing? = null
+        override suspend fun saveDrawing(projectId: String, drawing: ProcessedDrawing) {}
+        override suspend fun loadTemplateDrawing(templateId: String): ProcessedDrawing? = null
     }
 
     private fun template(id: String, name: String, category: DrawingCategory) =
-        DrawingTemplate(id, name, category, DrawingComplexity.SIMPLE, listOf(DrawingPath(listOf(DrawingPoint(0f, 0f)))))
+        DrawingTemplate(id, name, category, DrawingStyle.SKETCH, DrawingComplexity.SIMPLE, "file:///thumb/$id")
 
     @Test
     fun searchAndCategoryFilter() = runTest(dispatcher) {
         val repo = Repo()
         repo.templates.value = listOf(
-            template("1", "Cat face", DrawingCategory.ANIMALS),
-            template("2", "Dog face", DrawingCategory.ANIMALS),
+            template("1", "Cat face", DrawingCategory.CUTE_DOODLES),
+            template("2", "Dog face", DrawingCategory.CUTE_DOODLES),
             template("3", "Heart", DrawingCategory.COUPLES),
         )
         val vm = LibraryViewModel(ObserveTemplatesUseCase(repo), FilterTemplatesUseCase())
@@ -79,12 +90,12 @@ class LibraryViewModelTest {
     @Test
     fun categoryChangeReplacesTheSubscriptionInsteadOfAddingOne() = runTest(dispatcher) {
         val repo = Repo()
-        repo.templates.value = listOf(template("1", "Cat", DrawingCategory.ANIMALS))
+        repo.templates.value = listOf(template("1", "Cat", DrawingCategory.CUTE_DOODLES))
         val vm = LibraryViewModel(ObserveTemplatesUseCase(repo), FilterTemplatesUseCase())
         dispatcher.scheduler.advanceUntilIdle()
         vm.onEvent(LibraryEvent.CategorySelected(DrawingCategory.COUPLES))
         dispatcher.scheduler.advanceUntilIdle()
-        vm.onEvent(LibraryEvent.CategorySelected(DrawingCategory.ANIMALS))
+        vm.onEvent(LibraryEvent.CategorySelected(DrawingCategory.CUTE_DOODLES))
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(3, repo.subscriptions)
         assertEquals(1, repo.maxActiveCollectors)
@@ -96,5 +107,30 @@ class LibraryViewModelTest {
         val vm = LibraryViewModel(ObserveTemplatesUseCase(Repo()), FilterTemplatesUseCase())
         dispatcher.scheduler.advanceUntilIdle()
         assertTrue(vm.uiState.value.isEmpty)
+    }
+
+    @Test fun errorsSurviveQueryAndRetryRetainsFiltersWithOneCollector() = runTest(dispatcher) {
+        val repo = Repo().apply { failure = IllegalStateException("catalogue unavailable") }
+        val vm = LibraryViewModel(ObserveTemplatesUseCase(repo), FilterTemplatesUseCase())
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("catalogue unavailable", vm.uiState.value.error)
+        assertFalse(vm.uiState.value.isEmpty)
+        vm.onEvent(LibraryEvent.QueryChanged("  HEART  "))
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("catalogue unavailable", vm.uiState.value.error)
+        vm.onEvent(LibraryEvent.CategorySelected(DrawingCategory.COUPLES))
+        dispatcher.scheduler.advanceUntilIdle()
+        repo.failure = null
+        repo.templates.value = listOf(template("1", "Heart", DrawingCategory.COUPLES), template("2", "Heart", DrawingCategory.CUTE_DOODLES))
+        vm.onEvent(LibraryEvent.Retry)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("  HEART  ", vm.uiState.value.query)
+        assertEquals(DrawingCategory.COUPLES, vm.uiState.value.category)
+        assertEquals(listOf("1"), vm.uiState.value.templates.map { it.id })
+        assertEquals(null, vm.uiState.value.error)
+        assertEquals(1, repo.maxActiveCollectors)
+        vm.onEvent(LibraryEvent.TemplateSelected("1"))
+        assertEquals(LibraryEffect.OpenTemplate("1"), vm.effects.first())
+        assertEquals(null, withTimeoutOrNull(1) { vm.effects.first() })
     }
 }

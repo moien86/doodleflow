@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -35,7 +35,7 @@ import javax.inject.Inject
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
-    observeTemplates: ObserveTemplatesUseCase,
+    private val observeTemplates: ObserveTemplatesUseCase,
     private val filterTemplates: FilterTemplatesUseCase,
 ) : ViewModel() {
 
@@ -59,22 +59,21 @@ class LibraryViewModel @Inject constructor(
             combine(category, retryTick) { selected, _ -> selected }
                 .flatMapLatest { selected ->
                     observeTemplates(selected)
+                        .map { TemplateLoad(selected, it) }
                         .catch { error ->
                             if (error is CancellationException) throw error
-                            _uiState.update {
-                                it.copy(isLoading = false, error = error.message ?: "Could not load templates")
-                            }
-                            emit(emptyList())
+                            emit(TemplateLoad(selected, error = error.message ?: "Could not load templates"))
                         }
                 }
-                .combine(query) { templates, text -> templates to text }
-                .collect { (templates, text) ->
-                    categoryTemplates = templates
+                .combine(query) { load, text -> load to text }
+                .collect { (load, text) ->
+                    if (load.category != category.value) return@collect
+                    if (load.error == null) categoryTemplates = load.templates
                     _uiState.update {
                         it.copy(
-                            templates = filterTemplates(templates, text, null),
+                            templates = filterTemplates(categoryTemplates, text, load.category),
                             isLoading = false,
-                            error = null,
+                            error = load.error,
                         )
                     }
                 }
@@ -88,7 +87,7 @@ class LibraryViewModel @Inject constructor(
                 _uiState.update { state ->
                     state.copy(
                         query = event.query,
-                        templates = filterTemplates(categoryTemplates, event.query, null),
+                        templates = filterTemplates(categoryTemplates, event.query, state.category),
                     )
                 }
             }
@@ -101,12 +100,19 @@ class LibraryViewModel @Inject constructor(
                     category.value = event.category
                 }
             }
+            is LibraryEvent.TemplateSelected -> onTemplateClicked(event.templateId)
             LibraryEvent.Retry -> {
                 _uiState.update { it.copy(isLoading = true, error = null) }
                 retryTick.update { it + 1 }
             }
         }
     }
+
+    private data class TemplateLoad(
+        val category: DrawingCategory?,
+        val templates: List<DrawingTemplate> = emptyList(),
+        val error: String? = null,
+    )
 
     fun onTemplateClicked(templateId: String) {
         _effects.trySend(LibraryEffect.OpenTemplate(templateId))

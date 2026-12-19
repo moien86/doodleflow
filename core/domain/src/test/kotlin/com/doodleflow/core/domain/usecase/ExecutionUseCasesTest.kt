@@ -6,7 +6,13 @@ import com.doodleflow.core.domain.usecase.execution.ExecutionOutcome
 import com.doodleflow.core.domain.usecase.execution.ExecutionPreflightUseCase
 import com.doodleflow.core.domain.usecase.execution.PreflightFailure
 import com.doodleflow.core.domain.usecase.execution.PreflightResult
-import com.doodleflow.core.domain.usecase.tokens.ConsumeTokensUseCase
+import com.doodleflow.core.domain.usecase.tokens.ReserveTokensUseCase
+import com.doodleflow.core.domain.usecase.execution.*
+import com.doodleflow.core.domain.usecase.editor.isTerminal
+import com.doodleflow.core.domain.access.AccessibilityStatus
+import com.doodleflow.core.model.*
+import kotlinx.coroutines.flow.first
+import kotlin.test.assertFalse
 import com.doodleflow.core.model.BrushConfiguration
 import com.doodleflow.core.model.CanvasBounds
 import com.doodleflow.core.model.CanvasConfiguration
@@ -24,7 +30,7 @@ class ExecutionUseCasesTest {
     private fun configuration() = DrawingConfiguration(
         canvas = CanvasConfiguration(CanvasBounds(0, 0, 100, 100)),
         palette = ColorPaletteConfiguration(listOf(ScreenPoint(1f, 1f))),
-        brush = BrushConfiguration(ScreenPoint(2f, 2f)),
+        brush = BrushConfiguration(BrushTrack(ScreenPoint(2f, 2f), ScreenPoint(3f, 2f)), 0, 3),
     )
 
     private fun setUp(tokens: Int = 50, calibrated: Boolean = true): Triple<FakeTokenRepository, FakeExecutionEngine, ExecuteDrawingUseCase> {
@@ -32,23 +38,24 @@ class ExecutionUseCasesTest {
         val engine = FakeExecutionEngine()
         val store = FakeCalibrationStore(if (calibrated) sampleCalibration() else null)
         val preflight = ExecutionPreflightUseCase(store, store)
-        return Triple(tokenRepo, engine, ExecuteDrawingUseCase(ConsumeTokensUseCase(tokenRepo), engine, preflight))
+        return Triple(tokenRepo, engine, ExecuteDrawingUseCase(ReserveTokensUseCase(tokenRepo), engine, preflight))
     }
 
     @Test
-    fun chargesOnceAndStartsEngine() = runTest {
+    fun executionFailsClosedWithoutTokenMovementOrEngineStart() = runTest {
         val (tokens, engine, execute) = setUp()
         val outcome = execute(sampleDrawing(), configuration(), 7, "op-1")
-        assertEquals(ExecutionOutcome.Started, outcome)
-        assertEquals(43, tokens.balance.value.available)
-        assertEquals(1, engine.started.size)
+        assertIs<ExecutionOutcome.Unavailable>(outcome)
+        assertEquals(50, tokens.balance.value.available)
+        assertTrue(tokens.reserveCalls.isEmpty())
+        assertTrue(engine.started.isEmpty())
     }
 
     @Test
     fun insufficientBalanceDoesNotStartEngine() = runTest {
         val (tokens, engine, execute) = setUp(tokens = 2)
         val outcome = execute(sampleDrawing(), configuration(), 7, "op-1")
-        assertEquals(ExecutionOutcome.InsufficientTokens, outcome)
+        assertIs<ExecutionOutcome.Unavailable>(outcome)
         assertEquals(2, tokens.balance.value.available)
         assertTrue(engine.started.isEmpty())
     }
@@ -57,50 +64,48 @@ class ExecutionUseCasesTest {
     fun preflightFailureChargesNothing() = runTest {
         val (tokens, engine, execute) = setUp(calibrated = false)
         val outcome = execute(sampleDrawing(), configuration(), 7, "op-1")
-        assertIs<ExecutionOutcome.NotReady>(outcome)
-        assertEquals(PreflightFailure.NOT_CALIBRATED, outcome.failure)
+        assertIs<ExecutionOutcome.Unavailable>(outcome)
+        assertTrue(tokens.reserveCalls.isEmpty())
         assertEquals(50, tokens.balance.value.available)
         assertTrue(engine.started.isEmpty())
     }
 
     @Test
-    fun repeatedExecutionWithSameReferenceChargesOnlyOnce() = runTest {
+    fun repeatedExecutionNeverReservesOrStartsWhileGated() = runTest {
         val (tokens, _, execute) = setUp()
         execute(sampleDrawing(), configuration(), 7, "op-1")
         execute(sampleDrawing(), configuration(), 7, "op-1")
-        assertEquals(43, tokens.balance.value.available)
-        assertEquals(1, tokens.charges.size)
+        assertEquals(50, tokens.balance.value.available)
+        assertTrue(tokens.reserveCalls.isEmpty())
     }
 
     @Test
-    fun engineStartFailurePropagatesAsDrawingExecutionAndIsNotChargedTwiceOnRetry() = runTest {
+    fun ambiguousActiveRunIsNeverStartedOrReleasedOnRetry() = runTest {
         val (tokens, engine, execute) = setUp()
-        engine.onStart = { throw DoodleFlowException.DrawingExecution("overlay not ready") }
-        assertFailsWith<DoodleFlowException.DrawingExecution> {
-            execute(sampleDrawing(), configuration(), 7, "op-1")
-        }
-        assertEquals(43, tokens.balance.value.available)
-        engine.onStart = {}
-        execute(sampleDrawing(), configuration(), 7, "op-1")
-        // Retry with the same reference: idempotent consume, no second charge.
-        assertEquals(43, tokens.balance.value.available)
+        val hold = assertIs<ReservationOutcome.Reserved>(ReserveTokensUseCase(tokens)(7, "p#a")).reservation
+        engine.progress.value = DrawingProgress(0, 1, DrawingProgress.State.RUNNING)
+        engine.onStart = { error("duplicate start") }
+        repeat(2) { assertIs<ExecutionOutcome.Unavailable>(execute(sampleDrawing(), configuration(), 7, "p#a")) }
+        assertEquals(hold, tokens.getReservation(hold.id))
+        assertEquals(TokenBalance(43, 7), tokens.balance.value)
+        assertTrue(engine.started.isEmpty())
     }
 
     @Test
-    fun unexpectedEngineErrorIsWrapped() = runTest {
-        val (_, engine, execute) = setUp()
-        engine.onStart = { throw IllegalStateException("boom") }
-        assertFailsWith<DoodleFlowException.DrawingExecution> {
-            execute(sampleDrawing(), configuration(), 7, "op-1")
-        }
+    fun unavailableExecutionDoesNotProbeEngineOrSweepReservations() = runTest {
+        val (tokens, engine, execute) = setUp()
+        engine.onStart = { error("boom") }
+        assertIs<ExecutionOutcome.Unavailable>(execute(sampleDrawing(), configuration(), 7, "op-1"))
+        assertEquals(0, tokens.broadSweeps); assertEquals(0, tokens.staleSweeps)
     }
 
     @Test
     fun emptyDrawingIsRejectedBeforeAnyCharge() = runTest {
         val (tokens, _, execute) = setUp()
-        assertFailsWith<DoodleFlowException.DrawingExecution> {
-            execute(sampleDrawing(paths = 0), configuration(), 7, "op-1")
-        }
+        assertFailsWith<IllegalArgumentException> { sampleDrawing(paths = 0) }
+        val store = FakeCalibrationStore(sampleCalibration())
+        val result = ExecutionPreflightUseCase(store, store)(drawing = null, cost = 7)
+        assertEquals(PreflightFailure.DRAWING_NOT_READY, (result as PreflightResult.NotReady).failure)
         assertEquals(50, tokens.balance.value.available)
     }
 
@@ -108,7 +113,10 @@ class ExecutionUseCasesTest {
     fun overlayNotReadyIsReportedWithoutCharge() = runTest {
         val (tokens, engine, execute) = setUp()
         val outcome = execute(sampleDrawing(), configuration(), 7, "op-1", overlayReady = false)
-        assertEquals(PreflightFailure.OVERLAY_NOT_READY, (outcome as ExecutionOutcome.NotReady).failure)
+        assertIs<ExecutionOutcome.Unavailable>(outcome)
+        val store = FakeCalibrationStore(sampleCalibration())
+        val check = ExecutionPreflightUseCase(store, store, FakeGestureDispatcher(), tokens)(sampleDrawing(), 7, overlayReady = false)
+        assertEquals(PreflightFailure.OVERLAY_NOT_READY, (check as PreflightResult.NotReady).failure)
         assertEquals(50, tokens.balance.value.available)
         assertTrue(engine.started.isEmpty())
     }
@@ -116,14 +124,33 @@ class ExecutionUseCasesTest {
     @Test
     fun preflightReportsMissingCalibrationAndInvalidCalibration() = runTest {
         val missing = FakeCalibrationStore(null)
-        assertIs<PreflightResult.NotReady>(ExecutionPreflightUseCase(missing, missing)())
-        val store = FakeCalibrationStore(sampleCalibration())
-        val invalidManager = object : com.doodleflow.core.domain.engine.OverlayCalibrationManager {
-            override suspend fun saveCalibration(calibration: com.doodleflow.core.model.OverlayCalibration) {}
-            override suspend fun getCalibration() = store.getCalibration()
-            override suspend fun validateCalibration(): Boolean = false
-        }
-        val result = ExecutionPreflightUseCase(store, invalidManager)()
+        val absent = ExecutionPreflightUseCase(missing, missing)(sampleDrawing(), 7)
+        assertEquals(PreflightFailure.NOT_CALIBRATED, (absent as PreflightResult.NotReady).failure)
+        val store = FakeCalibrationStore(sampleCalibration()).apply { valid = false }
+        val result = ExecutionPreflightUseCase(store, store)(sampleDrawing(), 7)
         assertEquals(PreflightFailure.CALIBRATION_INVALID, (result as PreflightResult.NotReady).failure)
+    }
+
+    @Test fun preflightChecksLiveDispatcherAffordabilityAndReportsOverlayContractGate() = runTest {
+        val store = FakeCalibrationStore(sampleCalibration())
+        val dispatcher = FakeGestureDispatcher(AccessibilityStatus.ENABLED_NOT_CONNECTED)
+        val tokens = FakeTokenRepository(2)
+        val preflight = ExecutionPreflightUseCase(store, store, dispatcher, tokens)
+        assertEquals(PreflightFailure.DISPATCHER_UNAVAILABLE, (preflight(sampleDrawing(), 7) as PreflightResult.NotReady).failure)
+        dispatcher.status = AccessibilityStatus.CONNECTED
+        assertEquals(PreflightFailure.INSUFFICIENT_TOKENS, (preflight(sampleDrawing(), 7) as PreflightResult.NotReady).failure)
+        tokens.balance.value = TokenBalance(50)
+        assertEquals(PreflightFailure.OVERLAY_READINESS_UNAVAILABLE,
+            (preflight(sampleDrawing(), 7, overlayReady = true) as PreflightResult.NotReady).failure)
+        assertTrue(tokens.reserveCalls.isEmpty())
+    }
+
+    @Test fun progressAndStopCancelUseCanonicalDistinctContracts() = runTest {
+        val engine = FakeExecutionEngine()
+        assertEquals(DrawingProgress.IDLE, ObserveDrawingProgressUseCase(engine)().first())
+        PauseDrawingUseCase(engine)(); ResumeDrawingUseCase(engine)(); StopDrawingUseCase(engine)(); CancelDrawingUseCase(engine)()
+        assertEquals(1, engine.stops); assertEquals(1, engine.cancels)
+        assertTrue(DrawingProgress.State.CANCELLED.isTerminal()); assertTrue(DrawingProgress.State.STOPPED.isTerminal())
+        assertFalse(DrawingProgress.State.PAUSED.isTerminal())
     }
 }
