@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -33,14 +32,6 @@ data class DfStroke(
 
 private val DefaultStrokeWidths = listOf(1.5.dp, 2.5.dp, 4.dp, 6.dp)
 
-/**
- * Renders stroke geometry directly on a Canvas. This is how templates are previewed: there are no
- * thumbnail bitmaps and no image-loading library in the project, and the stroke data *is* the
- * asset, so a preview is exact rather than approximate.
- *
- * [visibleStrokeCount] draws only the first N strokes — pass `DrawingProgress.completedPaths` to
- * show live execution progress without running an animation.
- */
 @Composable
 fun DfStrokePreview(
     strokes: List<DfStroke>,

@@ -23,13 +23,15 @@ object DoodleFlowRoutes {
      * Pattern to register in `NavGraphBuilder.editorScreen()`, with both arguments nullable so the
      * bare `editor` route still matches.
      */
-    const val EDITOR_PATTERN = "editor?templateId={templateId}?projectId={projectId}"
+    const val EDITOR_PATTERN = "editor?templateId={templateId}&projectId={projectId}"
 
     /** Builds an editor destination; omitting both ids yields the plain new-project route. */
     fun editor(templateId: String? = null, projectId: String? = null): String = buildString {
         append(EDITOR)
         templateId?.let { append("?templateId=").append(encode(it)) }
-        projectId?.let { append("?projectId=").append(encode(it)) }
+        projectId?.let {
+            append(if (templateId == null) "?projectId=" else "&projectId=").append(encode(it))
+        }
     }
 
     private const val UNRESERVED =

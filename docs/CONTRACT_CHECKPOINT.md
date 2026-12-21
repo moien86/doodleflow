@@ -154,13 +154,23 @@ arguments. `DoodleFlowRoutes` in `:core:common` now fixes it, because features c
 - `DoodleFlowRoutes.EDITOR_PATTERN` is what `NavGraphBuilder.editorScreen()` must register; both arguments
   are optional so the bare `editor` route still matches.
 - `DoodleFlowRoutes.editor(templateId, projectId)` builds the destination for callers in `:feature:library`
-  and `:feature:home`.
+  and `:feature:home`. The pattern uses `&` between arguments; the builder uses `?` for the first supplied
+  argument and `&` for the next. A2 demonstrated failures with the previous repeated-`?` pattern in the
+  actual Navigation 2.8.4 matcher. A2 reports a fresh corrected-source retest: **PASS 10/10**, covering
+  bare, template-only, project-only and both IDs with plain, reserved-character and UTF-8 values, all
+  round-tripping through `NavDeepLink.getMatchingArguments`. This is framework-backed matcher evidence,
+  not a native Android build, emulator/device test or exercised Compose UI. A2 also verified the app
+  callback wiring against the implemented signatures; native validation remains unverified.
 - `<NAME>_ROUTE` constants now resolve from `DoodleFlowRoutes`; the strings are byte-identical, so your
   imports keep working.
-- **Open, Dev 2's edit:** `feature/editor/.../navigation/EditorNavigation.kt` must declare
-  `arguments = listOf(navArgument(...) { nullable = true }, ...)` matching `EDITOR_PATTERN`, and read them
-  in `EditorViewModel` through `SavedStateHandle` using the frozen names. `:app` needs no change and neither
-  do you. Until Dev 2 lands it, there is no working route *into* a pre-selected template or project.
+- **Implemented by A2/A1:** `editorScreen()` registers `EDITOR_PATTERN` with both frozen nullable
+  `StringType` arguments and null defaults. A1 wired all five app navigation callbacks, plus Editor/Overlay
+  back callbacks, with single-top navigation and saved-state restoration for top-level destinations.
+- **Open, Dev 3:** initialize `EditorViewModel` from `SavedStateHandle` using the frozen names, choosing
+  `LoadProject` for a project argument or otherwise `SelectTemplate` for a template argument, once per
+  ViewModel/route initialization. A2 currently forwards those existing events at the screen boundary;
+  remove `EditorScreen`'s route-event `LaunchedEffect` when ViewModel-owned initialization is implemented.
+  Argument matching is tested; process restoration and native navigation behavior remain unverified.
 
 **Template / processing / style / complexity semantics.** `DrawingTemplate.style` is how the artwork was
 authored and is a template property; `ProcessingConfiguration.style` is how a *photo* should be rendered.
@@ -212,14 +222,40 @@ They are not a fresh verification of the current shared tree; no Android build i
 | `python scripts/verify_module_dependencies.py` | **PASS** — 14 modules; includes, directories, dependency directions, namespaces, version-catalog references, acyclicity |
 | `bash scripts/verify_contracts.sh` (kotlinc 2.0.21, `-jvm-target 17`, real `kotlinx-coroutines-core-jvm:1.9.0`, `JAVA_HOME`=Temurin 17.0.21) | **PASS** — 45 contract sources compiled, 4 test sources compiled |
 | JUnit 4.13.2 run of the contract tests | **PASS — OK (25 tests)** |
-| `./gradlew assembleDebug` / any Gradle task | **NOT RUN — impossible here.** `dl.google.com` returns 404 for every artifact path (AGP, AndroidX), there is no Android SDK installed, and no `android.jar`. The framework jar used above is a stand-in for the compiler only and proves nothing about a real Android build. |
+| Initial checkpoint `./gradlew assembleDebug` | **NOT RUN at that checkpoint** — dependency access and Android SDK were unavailable then. Later attempts below supersede that environment diagnosis; the framework jar remains a compiler stand-in, not proof of an Android build. |
+
+### 5.1 Later integration verification — provenance and limits
+
+- **A1, fresh:** 14-module structural verifier passes; scoped whitespace checks pass. App callbacks and
+  the shared query-separator correction are implemented. These checks do not exercise Android navigation.
+- **A2, reported fresh:** actual Navigation 2.8.4 matcher passes all 10 corrected-source cases; permanent
+  `EditorRouteContractTest` passes **OK (6 tests)** using standalone Kotlin/JUnit. A1 inspected the test
+  source, including single-ID, combined, reserved-character and UTF-8 cases.
+- **A2, reported fresh:** standalone Kotlin 2.0.21 with matching Compose compiler plugin compiles the
+  current design-system, feature UI/navigation and core/ViewModel sources, exit 0. A1 inspected the final
+  compilation log; it contains only three deprecated `LocalLifecycleOwner` warnings. This is not Gradle,
+  APK assembly, Hilt/KSP generation or native runtime evidence.
+- **A2, native attempt failed:** with Temurin 17, the local SDK, offline Gradle and the existing mirror
+  init, requested `:core:designsystem:assembleDebug` and four feature `testDebugUnitTest` tasks. Failure
+  during dependency determination for `:core:designsystem:extractDebugAnnotations`: **Build Tools 34.0.0
+  missing** (35.0.0 present). None of the requested native compile/test tasks ran. No adb/emulator/AVD
+  was found in the checked locations; no picker, permission-resume, visual, device or gesture test claimed.
+- **A1/A4, earlier native attempts failed:** the default 32-bit Java 8 runtime rejects the configured
+  4 GB heap; A4's heap-overridden offline attempt also fails AGP resolution. A4's four test suites remain
+  unexecuted. These are attempt-specific results, not proof that JDK 17 or an SDK can never be available.
+
+A2's Home/Library/Editor/Settings/Overlay-entry UI handoff is implemented; the execution action remains
+unavailable. Interactive calibration capture, floating windows/services and gestures are not part of
+that UI handoff. Native behavior and Hilt/data/platform integration remain unverified.
 
 ## 6. Still open — named owner decisions, not ambiguities in the contract
 
 1. **Product/legal, unowned:** Play's Accessibility API policy for non-accessibility gesture automation,
    and the target application's terms of service. `ACCESSIBILITY_INTEGRATION.md` section 7. Blocks
    distribution, not implementation.
-2. **Dev 2:** `editorScreen()` argument declaration (section 4 above). Blocks template→editor deep links.
+2. **Dev 3:** ViewModel-owned `SavedStateHandle` initialization and removal of A2's temporary screen-boundary
+   route forwarding (section 4). A2's argument declarations and A1's app wiring are implemented and the
+   matcher passes; durable restoration and native behavior are still unverified.
 3. **Dev 4:** storage format for persisted `ProcessedDrawing` blobs and the attempt-table schema.
    **Dev 3:** ratify the three proposed signatures and lifecycle semantics in section 2.1. Architect has
    selected the dedicated store (option 1), but `DrawingRepository` is unchanged until ratification.

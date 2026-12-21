@@ -236,7 +236,7 @@ Every entry is a deliberate architecture decision, not drift. Compatibility impa
 | `CalibrationRepository` gains `clearCalibration` and `observeCalibration`; `OverlayCalibrationManager` gains `clearCalibration` and `getValidCalibration` | Stale calibrations must be clearable, and validation-plus-value is the common caller need. |
 | `:core:domain` now declares `:core:common` as `api` | Features could not import `DoodleFlowException` at all, so they could not catch it. Independently reached by Agent 03 on `origin/main`. |
 | `PermissionEntryPoints` moved `com.doodleflow.permissions` (`:app`) → `com.doodleflow.core.common.permission` | Feature modules cannot depend on `:app`, so the helpers were unreachable from the screens that need them. Behaviour unchanged; accessibility and notification checks added. |
-| `DoodleFlowRoutes` added to `:core:common`, feature `<NAME>_ROUTE` assigned from it | Features cannot import each other, so cross-feature id transfer had no home. Route strings are unchanged. |
+| `DoodleFlowRoutes` added to `:core:common`, feature `<NAME>_ROUTE` assigned from it; editor query uses one `?` followed by `&` | Features cannot import each other. Base route strings are unchanged; repeated `?` separators broke single-ID argument matching in Navigation 2.8.4. |
 | `:feature:overlay` no longer depends on `:engine:drawing` | Section 10. |
 | Version catalog gains `junit`, `truth`, `kotlin-test`, `kotlinx-coroutines-test`, `room-testing`; test source sets wired into `:core:model`, `:core:domain`, `:core:data`, `:core:database`, both engines and the four feature modules with ViewModels | No test dependency existed anywhere, so none of the invariants above were checkable. `kotlin-test` is what Agent 03's committed tests already import. |
 | `gradle.properties` heap 2 GB → 4 GB | 14 modules with KSP and Compose under one daemon. |
@@ -1413,13 +1413,15 @@ object DoodleFlowRoutes {
      * Pattern to register in `NavGraphBuilder.editorScreen()`, with both arguments nullable so the
      * bare `editor` route still matches.
      */
-    const val EDITOR_PATTERN = "editor?templateId={templateId}?projectId={projectId}"
+    const val EDITOR_PATTERN = "editor?templateId={templateId}&projectId={projectId}"
 
     /** Builds an editor destination; omitting both ids yields the plain new-project route. */
     fun editor(templateId: String? = null, projectId: String? = null): String = buildString {
         append(EDITOR)
         templateId?.let { append("?templateId=").append(encode(it)) }
-        projectId?.let { append("?projectId=").append(encode(it)) }
+        projectId?.let {
+            append(if (templateId == null) "?projectId=" else "&projectId=").append(encode(it))
+        }
     }
 
     private const val UNRESERVED =

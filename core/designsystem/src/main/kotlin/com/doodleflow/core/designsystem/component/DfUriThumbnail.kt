@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,7 +28,7 @@ fun DfUriThumbnail(uri: String, description: String, modifier: Modifier = Modifi
     Box(modifier, contentAlignment = Alignment.Center) {
         val image = bitmap
         if (image != null) {
-            Image(image.asImageBitmap(), description, contentScale = ContentScale.Fit)
+            Image(image.asImageBitmap(), description, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         } else {
             Text("Preview unavailable", style = MaterialTheme.typography.bodySmall)
         }

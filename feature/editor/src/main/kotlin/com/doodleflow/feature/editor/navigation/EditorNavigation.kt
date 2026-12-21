@@ -9,7 +9,7 @@ import com.doodleflow.feature.editor.ui.EditorScreen
 
 const val EDITOR_ROUTE = DoodleFlowRoutes.EDITOR
 
-fun NavGraphBuilder.editorScreen(onNavigate: (String) -> Unit = {}, onBack: () -> Unit = {}) {
+fun NavGraphBuilder.editorScreen(onNavigate: (String) -> Unit = {}, onNavigateBack: () -> Unit = {}) {
     composable(
         route = DoodleFlowRoutes.EDITOR_PATTERN,
         arguments = listOf(
@@ -27,7 +27,7 @@ fun NavGraphBuilder.editorScreen(onNavigate: (String) -> Unit = {}, onBack: () -
     ) { entry ->
         EditorScreen(
             onNavigate = onNavigate,
-            onBack = onBack,
+            onBack = onNavigateBack,
             templateId = entry.arguments?.getString(DoodleFlowRoutes.ARG_TEMPLATE_ID),
             projectId = entry.arguments?.getString(DoodleFlowRoutes.ARG_PROJECT_ID),
         )
