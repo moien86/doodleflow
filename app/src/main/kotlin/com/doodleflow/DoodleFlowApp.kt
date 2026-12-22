@@ -67,8 +67,8 @@ fun DoodleFlowApp(isDark: Boolean) {
     val tab = Tab.entries.firstOrNull { it.route == route?.substringBefore('?') }
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
-    // The editor is dark in both themes.
-    SystemBars(darkBackground = isDark || (route == DoodleFlowRoutes.EDITOR_PATTERN && !showSplash))
+    // The top of the editor is dark in both themes.
+    SystemBars(darkTop = isDark || (route == DoodleFlowRoutes.EDITOR_PATTERN && !showSplash), darkBottom = isDark)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column {
             Box(
@@ -121,11 +121,13 @@ private fun NavHostController.open(route: String) {
 }
 
 @Composable
-private fun SystemBars(darkBackground: Boolean) {
+private fun SystemBars(darkTop: Boolean, darkBottom: Boolean) {
     val activity = LocalContext.current as? ComponentActivity ?: return
-    LaunchedEffect(darkBackground) {
-        val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkBackground }
-        activity.enableEdgeToEdge(style, style)
+    LaunchedEffect(darkTop, darkBottom) {
+        activity.enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTop },
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkBottom },
+        )
     }
 }
 

@@ -43,17 +43,19 @@ private const val LOGO_UNITS = 200f
 
 /** The crayon with its trail. Drawn on a 200 x 200 unit grid. */
 @Composable
-fun DfLogo(modifier: Modifier = Modifier) {
+fun DfLogo(modifier: Modifier = Modifier, withTrail: Boolean = true) {
     val colors = MaterialTheme.dfColors
     Canvas(modifier) {
         val unit = size.minDimension / LOGO_UNITS
         translate((size.width - LOGO_UNITS * unit) / 2, (size.height - LOGO_UNITS * unit) / 2) {
             scale(unit, pivot = Offset.Zero) {
-                trail(colors.brandStart, colors.brandEnd)
+                if (withTrail) {
+                    trail(colors.brandStart, colors.brandEnd)
+                    sparkle(Offset(52f, 34f), 11f)
+                    sparkle(Offset(22f, 54f), 6.5f)
+                    sparkle(Offset(6f, 78f), 5f)
+                }
                 rotate(35f, Offset(104f, 138f)) { crayon(Offset(104f, 138f), colors.brandStart, colors.brandEnd) }
-                sparkle(Offset(52f, 34f), 11f)
-                sparkle(Offset(22f, 54f), 6.5f)
-                sparkle(Offset(6f, 78f), 5f)
             }
         }
     }

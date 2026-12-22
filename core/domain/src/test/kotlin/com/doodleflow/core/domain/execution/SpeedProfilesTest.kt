@@ -1,7 +1,7 @@
 package com.doodleflow.core.domain.execution
 
 import com.doodleflow.core.model.DrawingSpeed
-import kotlin.test.Test
+import org.junit.Test
 import kotlin.test.assertTrue
 
 class SpeedProfilesTest {

@@ -52,7 +52,7 @@ fun SplashScreen(onDone: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         ) {
-            DfLogo(Modifier.size(200.dp).scale(scale.value))
+            DfLogo(Modifier.size(240.dp).scale(scale.value))
             DfWordmark(style = MaterialTheme.typography.displayMedium)
             Text("Turn anything into art.", style = MaterialTheme.typography.titleMedium)
             Text(

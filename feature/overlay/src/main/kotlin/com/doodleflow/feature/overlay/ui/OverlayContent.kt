@@ -141,8 +141,8 @@ private fun PlacementContent(
             if (stage.tools.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (stage.hasTools) "DoodleFlow will switch colours and brushes for you."
-                        else "Optional: show DoodleFlow where the colours and brushes are. Otherwise it uses the current one.",
+                        if (stage.hasTools) "DoodleFlow will switch colors and brushes for you."
+                        else "Optional: show DoodleFlow where the colors and brushes are. Otherwise it uses the current one.",
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -178,7 +178,7 @@ internal fun CapturePrompt(target: ToolTarget, onPoint: (ScreenPoint) -> Unit, o
                 }
                 Text(
                     when (target) {
-                        is ToolTarget.Swatch -> "Tap the ${target.color.label} colour in the other app"
+                        is ToolTarget.Swatch -> "Tap the ${target.color.label} color in the other app"
                         ToolTarget.ThinBrush -> "Tap the thin end of the brush size slider"
                         ToolTarget.ThickBrush -> "Tap the thick end of the brush size slider"
                     },

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -169,14 +170,14 @@ private fun Hero(drawing: ProcessedDrawing?, onNavigate: (String) -> Unit) {
                 style = MaterialTheme.typography.headlineLarge,
             )
             Text(
-                "Pick a photo or a template and get a drawing made of real strokes.",
+                "Choose a design, bring your image, and let DoodleFlow draw it for you.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Box(Modifier.weight(1f).aspectRatio(0.9f)) {
             DfPaper(drawing, Modifier.fillMaxSize().padding(8.dp).rotate(4f))
-            DfLogo(Modifier.align(Alignment.BottomEnd).size(76.dp))
+            DfLogo(Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 14.dp).size(104.dp), withTrail = false)
         }
     }
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

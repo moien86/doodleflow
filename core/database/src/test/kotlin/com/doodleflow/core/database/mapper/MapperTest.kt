@@ -1,7 +1,6 @@
 package com.doodleflow.core.database.mapper
 
 import com.doodleflow.core.database.entity.ProjectEntity
-import com.doodleflow.core.database.entity.TemplateEntity
 import com.doodleflow.core.database.entity.TokenLedgerEntity
 import com.doodleflow.core.database.entity.TokenReservationEntity
 import com.doodleflow.core.model.BrushConfiguration

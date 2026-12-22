@@ -46,6 +46,8 @@ import com.doodleflow.core.designsystem.component.DfPaper
 import com.doodleflow.core.designsystem.component.DfTokenAmount
 import com.doodleflow.core.designsystem.component.DfTopBar
 import com.doodleflow.core.designsystem.component.label
+import com.doodleflow.core.designsystem.theme.DfIcons
+import com.doodleflow.core.designsystem.theme.DoodleFlowTheme
 import com.doodleflow.core.designsystem.theme.dfColors
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.domain.usecase.DrawingSource
@@ -59,6 +61,7 @@ private enum class EditorTab(val label: String) { STYLE("Style"), COMPLEXITY("Co
 @Composable
 fun EditorScreen(
     state: EditorUiState,
+    darkPanel: Boolean,
     onBack: () -> Unit,
     onStyle: (DrawingStyle) -> Unit,
     onComplexity: (DrawingComplexity) -> Unit,
@@ -70,36 +73,39 @@ fun EditorScreen(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         DfTopBar("Editor", onBack = onBack)
         Preview(state, Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
-        Surface(
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Tabs(tab) { tab = it }
-                Box(Modifier.fillMaxWidth().height(168.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
-                    when (tab) {
-                        EditorTab.STYLE -> StyleTab(state, onStyle)
-                        EditorTab.COMPLEXITY -> ComplexityTab(state, onComplexity)
-                        EditorTab.SETTINGS -> SettingsTab(state, onInvert, onSpeed)
+        DoodleFlowTheme(darkPanel) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Tabs(tab) { tab = it }
+                    Box(Modifier.fillMaxWidth().height(168.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+                        when (tab) {
+                            EditorTab.STYLE -> StyleTab(state, onStyle)
+                            EditorTab.COMPLEXITY -> ComplexityTab(state, onComplexity)
+                            EditorTab.SETTINGS -> SettingsTab(state, onInvert, onSpeed)
+                        }
                     }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Estimated Cost", style = MaterialTheme.typography.titleSmall)
+                        DfTokenAmount(state.cost)
+                    }
+                    DfButton(
+                        "Generate Drawing",
+                        onGenerate,
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        icon = DfIcons.Sparkles,
+                        enabled = state.canGenerate,
+                    )
                 }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Cost", style = MaterialTheme.typography.titleSmall)
-                    DfTokenAmount(state.cost)
-                }
-                DfButton(
-                    "Generate Drawing",
-                    onGenerate,
-                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                    enabled = state.canGenerate,
-                )
             }
         }
     }

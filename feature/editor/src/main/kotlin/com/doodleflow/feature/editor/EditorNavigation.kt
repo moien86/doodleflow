@@ -2,6 +2,7 @@ package com.doodleflow.feature.editor
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.doodleflow.core.common.navigation.DoodleFlowRoutes
 import com.doodleflow.core.designsystem.theme.DoodleFlowTheme
+import com.doodleflow.core.designsystem.theme.dfColors
 import com.doodleflow.core.domain.usecase.GenerationStage
 import com.doodleflow.core.domain.usecase.GenerationState
 
@@ -36,13 +38,16 @@ fun NavGraphBuilder.editorScreens(
             }
         },
     ) {
-        DoodleFlowTheme(darkTheme = true) { EditorRoute(hiltViewModel(), onNavigate, onBack, onGenerated) }
+        // The stage around the drawing is dark in both themes; the options panel follows the app.
+        val appIsDark = MaterialTheme.dfColors.isDark
+        DoodleFlowTheme(darkTheme = true) { EditorRoute(hiltViewModel(), appIsDark, onNavigate, onBack, onGenerated) }
     }
 }
 
 @Composable
 private fun EditorRoute(
     viewModel: EditorViewModel,
+    darkPanel: Boolean,
     onNavigate: (String) -> Unit,
     onBack: () -> Unit,
     onGenerated: (String) -> Unit,
@@ -60,6 +65,7 @@ private fun EditorRoute(
     } else {
         EditorScreen(
             state = state,
+            darkPanel = darkPanel,
             onBack = onBack,
             onStyle = viewModel::selectStyle,
             onComplexity = viewModel::selectComplexity,
