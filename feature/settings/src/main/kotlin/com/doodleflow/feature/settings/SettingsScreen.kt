@@ -39,7 +39,7 @@ import com.doodleflow.core.designsystem.component.DfConfirmDialog
 import com.doodleflow.core.designsystem.component.DfNameDialog
 import com.doodleflow.core.designsystem.component.DfScreen
 import com.doodleflow.core.designsystem.component.DfSectionHeader
-import com.doodleflow.core.designsystem.component.DfTokenAmount
+import com.doodleflow.core.designsystem.component.DfTokenBalance
 import com.doodleflow.core.designsystem.component.DfTopBar
 import com.doodleflow.core.designsystem.theme.DfIcons
 import com.doodleflow.core.model.ThemeMode
@@ -86,7 +86,7 @@ fun SettingsScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Token Balance", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        DfTokenAmount(state.balance, large = true)
+                        DfTokenBalance(state.balance, large = true)
                     }
                     DfButton("View Tokens", onTokens, Modifier.fillMaxWidth())
                 }
@@ -187,7 +187,9 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         text = {
             Text(
                 "Turn anything into art.\n\nPhotos are traced on this phone and are never uploaded.\n\n" +
-                    "Icons by Lucide (ISC licence). Typeface Inter (SIL Open Font License).",
+                    "Icons by Lucide (ISC licence). Typeface Inter (SIL Open Font License).\n\n" +
+                    "Many couple templates are adapted from OpenMoji, the open-source emoji and icon project (openmoji.org), " +
+                    "CC BY-SA 4.0. Lettering is traced from Vazirmatn and Dancing Script (SIL Open Font License).",
             )
         },
         confirmButton = { TextButton(onDismiss) { Text("Close") } },

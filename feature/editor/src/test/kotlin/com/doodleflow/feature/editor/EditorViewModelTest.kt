@@ -5,6 +5,7 @@ import com.doodleflow.core.common.DoodleFlowException
 import com.doodleflow.core.common.navigation.DoodleFlowRoutes
 import com.doodleflow.core.domain.engine.ImageProcessingEngine
 import com.doodleflow.core.domain.pricing.TokenPricing
+import com.doodleflow.core.domain.pricing.TokenPolicy
 import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TemplateRepository
@@ -69,7 +70,7 @@ class EditorViewModelTest {
             SavedStateHandle(mapOf(*arguments)),
             FakeTemplates,
             render,
-            GenerateDrawingUseCase(render, drawings, tokens, startup),
+            GenerateDrawingUseCase(render, drawings, tokens, startup, TokenPolicy()),
             settings,
         )
         advanceUntilIdle()

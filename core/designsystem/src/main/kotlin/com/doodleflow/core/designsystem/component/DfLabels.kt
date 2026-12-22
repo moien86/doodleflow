@@ -10,6 +10,7 @@ import com.doodleflow.core.model.InkColor
 val DrawingCategory.label: String
     get() = when (this) {
         DrawingCategory.LOVE -> "Love"
+        DrawingCategory.WORDS -> "Love Notes"
         DrawingCategory.ANIMALS -> "Animals"
         DrawingCategory.CHARACTERS -> "Characters"
         DrawingCategory.FLOWERS -> "Flowers"

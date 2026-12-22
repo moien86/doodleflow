@@ -48,6 +48,7 @@ class DoodleFlowAccessibilityService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         session.onScreenChanged()
+        windows?.onScreenChanged()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

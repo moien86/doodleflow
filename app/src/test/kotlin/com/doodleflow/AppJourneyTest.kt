@@ -53,7 +53,7 @@ class AppJourneyTest {
         capture("splash")
         rule.mainClock.autoAdvance = true
         waitFor("Featured Templates")
-        waitFor("250")
+        waitFor("∞")
         rule.mainClock.advanceTimeBy(3_000)
         capture("home")
 

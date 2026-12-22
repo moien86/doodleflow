@@ -70,6 +70,35 @@ class OverlaySessionTest {
         engine.finish()
         runCurrent()
         assertEquals(1, finished)
+        assertIs<OverlayStage.Drawing>(session.stage.value)
+        advanceTimeBy(2_100)
+        assertEquals(OverlayStage.Waiting, session.stage.value)
+    }
+
+    @Test
+    fun closingRightAfterFinishingStaysClosed() = runTest {
+        val session = running()
+        engine.finish()
+        runCurrent()
+        session.close()
+        advanceTimeBy(3_000)
+        assertEquals(OverlayStage.Closed, session.stage.value)
+    }
+
+    @Test
+    fun theBubbleOpensItsMenuAndFoldsAgain() = runTest {
+        val session = session()
+        session.openMenu()
+        assertEquals(OverlayStage.Closed, session.stage.value)
+        session.open(drawing(0 to 0))
+        session.openMenu()
+        assertEquals(OverlayStage.Menu, session.stage.value)
+        session.backToWaiting()
+        assertEquals(OverlayStage.Waiting, session.stage.value)
+        session.openMenu()
+        session.place()
+        runCurrent()
+        assertIs<OverlayStage.Placing>(session.stage.value)
     }
 
     @Test

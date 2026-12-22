@@ -14,12 +14,17 @@ android {
         applicationId = "com.doodleflow"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {
+        // Debug builds are personal builds: drawing never costs tokens. Release builds always charge.
+        debug {
+            buildConfigField("boolean", "UNLIMITED_TOKENS", "true")
+        }
         release {
+            buildConfigField("boolean", "UNLIMITED_TOKENS", "false")
             isMinifyEnabled = false
         }
     }
@@ -33,6 +38,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true

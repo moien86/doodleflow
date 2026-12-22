@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -198,18 +199,32 @@ fun DfCoin(modifier: Modifier = Modifier) {
     }
 }
 
+/** True in builds that do not charge tokens: prices read "Free" and the balance is endless. */
+val LocalUnlimitedTokens = staticCompositionLocalOf { false }
+
+/** A price. */
 @Composable
-fun DfTokenAmount(amount: Int?, modifier: Modifier = Modifier, large: Boolean = false) {
+fun DfTokenAmount(amount: Int, modifier: Modifier = Modifier) {
+    val free = LocalUnlimitedTokens.current
+    CoinLabel(if (free) "Free" else "$amount", if (free) "Free" else "$amount tokens", modifier, large = false)
+}
+
+/** What the user has; null while it is loading. */
+@Composable
+fun DfTokenBalance(balance: Int?, modifier: Modifier = Modifier, large: Boolean = false) {
+    if (LocalUnlimitedTokens.current) CoinLabel("∞", "Unlimited tokens", modifier, large)
+    else CoinLabel(balance?.toString() ?: "–", "${balance ?: "Unknown"} tokens", modifier, large)
+}
+
+@Composable
+private fun CoinLabel(text: String, description: String, modifier: Modifier, large: Boolean) {
     Row(
-        modifier.semantics(mergeDescendants = true) { contentDescription = "${amount ?: "Unknown"} tokens" },
+        modifier.semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DfCoin()
-        Text(
-            amount?.toString() ?: "–",
-            style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelMedium,
-        )
+        Text(text, style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.labelMedium)
     }
 }
 

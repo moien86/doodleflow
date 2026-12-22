@@ -20,6 +20,8 @@ import com.doodleflow.core.designsystem.component.DfDetailBars
 import com.doodleflow.core.designsystem.component.DfScreen
 import com.doodleflow.core.designsystem.component.DfSectionHeader
 import com.doodleflow.core.designsystem.component.DfTokenAmount
+import com.doodleflow.core.designsystem.component.DfTokenBalance
+import com.doodleflow.core.designsystem.component.LocalUnlimitedTokens
 import com.doodleflow.core.designsystem.component.DfTopBar
 import com.doodleflow.core.designsystem.component.label
 import com.doodleflow.core.domain.pricing.TokenPricing
@@ -42,10 +44,11 @@ fun TokensScreen(balance: Int?, transactions: List<TokenTransaction>?, onBack: (
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Your balance", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            DfTokenAmount(balance, large = true)
+                            DfTokenBalance(balance, large = true)
                         }
                         Text(
-                            "Token packs are not available in this version yet.",
+                            if (LocalUnlimitedTokens.current) "Unlimited. Draw as much as you like."
+                            else "Token packs are not available in this version yet.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

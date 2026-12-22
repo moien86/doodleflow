@@ -13,8 +13,11 @@ sealed interface OverlayStage {
     /** Nothing on screen. */
     data object Closed : OverlayStage
 
-    /** A small panel; the user is opening the canvas in the other app. */
+    /** Only the small bubble; the user is opening the canvas or picking a pen in the other app. */
     data object Waiting : OverlayStage
+
+    /** The bubble's actions, fanned out around it. */
+    data object Menu : OverlayStage
 
     /** The user positions the drawing over the canvas. */
     data class Placing(

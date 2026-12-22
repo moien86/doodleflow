@@ -52,22 +52,6 @@ import com.doodleflow.feature.overlay.session.PlacementFrame
 import com.doodleflow.feature.overlay.session.ToolTarget
 import kotlin.math.roundToInt
 
-/** Small panel shown while the user opens the canvas underneath. */
-@Composable
-internal fun WaitingPanel(onPlace: () -> Unit, onClose: () -> Unit) {
-    Panel(Modifier.widthIn(max = 340.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Open the canvas you want to draw on, then tap Place.",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            DfIconButton(DfIcons.Close, "Close DoodleFlow", onClose)
-        }
-        DfButton("Place drawing", onPlace, Modifier.fillMaxWidth(), icon = DfIcons.Move)
-    }
-}
-
 /** Full-screen: the user drags and pinches the drawing onto the canvas. */
 @Composable
 internal fun PlacementOverlay(

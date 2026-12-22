@@ -50,7 +50,7 @@ import com.doodleflow.core.designsystem.component.DfPaper
 import com.doodleflow.core.designsystem.component.DfScreen
 import com.doodleflow.core.designsystem.component.DfSectionHeader
 import com.doodleflow.core.designsystem.component.DfTemplateCard
-import com.doodleflow.core.designsystem.component.DfTokenAmount
+import com.doodleflow.core.designsystem.component.DfTokenBalance
 import com.doodleflow.core.designsystem.component.DfWordmark
 import com.doodleflow.core.designsystem.component.label
 import com.doodleflow.core.designsystem.theme.DfIcons
@@ -125,7 +125,7 @@ private fun Header(balance: Int?, displayName: String, onNavigate: (String) -> U
                 .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center,
         ) {
-            DfTokenAmount(
+            DfTokenBalance(
                 balance,
                 Modifier
                     .background(MaterialTheme.dfColors.goldContainer, CircleShape)

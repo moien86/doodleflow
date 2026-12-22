@@ -17,7 +17,7 @@ Overlay windows use `TYPE_ACCESSIBILITY_OVERLAY`, so "display over other apps" i
 
 | Class | Role |
 |---|---|
-| `OverlaySession` | State of one trip: waiting → placing → (capturing tools) → drawing. No Android types, unit-tested |
+| `OverlaySession` | State of one trip: waiting (bubble) ⇄ menu → placing → (capturing tools) → drawing. No Android types, unit-tested |
 | `DoodleFlowAccessibilityService` | Connects the platform to the session |
 | `OverlayWindows` | Shows the window that belongs to the session's stage |
 | `AccessibilityGestureDispatcher` | One stroke at a time through `dispatchGesture` |

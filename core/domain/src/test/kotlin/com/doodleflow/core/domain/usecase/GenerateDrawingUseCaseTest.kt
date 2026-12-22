@@ -1,6 +1,7 @@
 package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
+import com.doodleflow.core.domain.pricing.TokenPolicy
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.model.DrawingComplexity
 import com.doodleflow.core.model.ProcessingConfiguration
@@ -22,13 +23,13 @@ class GenerateDrawingUseCaseTest {
     private val cost = TokenPricing.costFor(DrawingComplexity.MEDIUM)
     private val photo = DrawingSource.Image("content://photo")
 
-    private class Fixture(welcome: Int = 100, failOnSave: Boolean = false) {
+    private class Fixture(welcome: Int = 100, failOnSave: Boolean = false, unlimited: Boolean = false) {
         val engine = FakeImageEngine()
         val drawings = FakeDrawingRepository(failOnSave)
         val tokens = FakeTokenRepository(welcome)
         val startup = AppStartup(tokens)
         val generate = GenerateDrawingUseCase(
-            RenderDrawingUseCase(engine), drawings, tokens, startup, newId = { "id-1" }, now = { 1_000L },
+            RenderDrawingUseCase(engine), drawings, tokens, startup, TokenPolicy(unlimited), newId = { "id-1" }, now = { 1_000L },
         )
     }
 
@@ -53,6 +54,13 @@ class GenerateDrawingUseCaseTest {
         val last = f.generate(photo, medium, "Us").toList().last()
         assertEquals(GenerationState.NotEnoughTokens(cost, 10), last)
         assertTrue(f.drawings.saved.value.isEmpty())
+        assertEquals(TokenBalance(10), f.tokens.balance.value)
+    }
+
+    @Test
+    fun anUnlimitedBuildNeverRunsOutOrSpends() = runTest {
+        val f = Fixture(welcome = 10, unlimited = true).apply { startup.run() }
+        assertEquals(GenerationState.Done("id-1"), f.generate(photo, medium, "Us").toList().last())
         assertEquals(TokenBalance(10), f.tokens.balance.value)
     }
 

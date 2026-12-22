@@ -114,8 +114,8 @@ fun CanvasSetupScreen(state: CanvasSetupUiState, onBack: () -> Unit, onOpenSetti
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 DfPaper(drawing, Modifier.fillMaxWidth().height(200.dp))
-                Step(1, "Open the canvas", "DoodleFlow steps aside. Open the app and the blank canvas you want to draw on.")
-                Step(2, "Place the drawing", "Drag and resize it over the canvas. Pick a pen in the other app first.")
+                Step(1, "Open the canvas", "DoodleFlow becomes a small bubble. Open the app and the blank canvas you want to draw on.")
+                Step(2, "Place the drawing", "Pick a pen in the other app first. Then tap the bubble, choose Place drawing, and drag it over the canvas.")
                 Step(3, "Watch it draw", "Pause or stop at any time. Touching the screen pauses it too.")
                 if (!state.isServiceConnected) {
                     DfCard {

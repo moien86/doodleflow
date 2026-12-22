@@ -1,6 +1,7 @@
 package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
+import com.doodleflow.core.domain.pricing.TokenPolicy
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.TokenRepository
@@ -30,12 +31,14 @@ sealed interface GenerationState {
  * Tokens are held first and only spent once the drawing is saved. If rendering fails, or the collector goes
  * away, the hold is returned. If the process dies between saving and spending, [AppStartup] returns the hold on
  * the next launch: the user keeps both the drawing and the tokens, never the other way round.
+ * An unlimited [TokenPolicy] never touches the ledger.
  */
 class GenerateDrawingUseCase(
     private val render: RenderDrawingUseCase,
     private val drawings: DrawingRepository,
     private val tokens: TokenRepository,
     private val startup: AppStartup,
+    private val policy: TokenPolicy,
     private val newId: () -> String,
     private val now: () -> Long,
 ) {
@@ -45,7 +48,8 @@ class GenerateDrawingUseCase(
         drawings: DrawingRepository,
         tokens: TokenRepository,
         startup: AppStartup,
-    ) : this(render, drawings, tokens, startup, { UUID.randomUUID().toString() }, System::currentTimeMillis)
+        policy: TokenPolicy,
+    ) : this(render, drawings, tokens, startup, policy, { UUID.randomUUID().toString() }, System::currentTimeMillis)
 
     operator fun invoke(
         source: DrawingSource,
@@ -58,7 +62,9 @@ class GenerateDrawingUseCase(
 
         val projectId = newId()
         val cost = TokenPricing.costFor(configuration.complexity)
-        val reservation = when (val outcome = tokens.reserveTokens(cost, "generate:$projectId")) {
+        val reservation = if (policy.isUnlimited) null else when (
+            val outcome = tokens.reserveTokens(cost, "generate:$projectId")
+        ) {
             is ReservationOutcome.Reserved -> outcome.reservation
             is ReservationOutcome.Insufficient -> {
                 send(GenerationState.NotEnoughTokens(outcome.requested, outcome.available))
@@ -89,13 +95,13 @@ class GenerateDrawingUseCase(
             withContext(NonCancellable) {
                 drawings.createProject(project, drawing)
                 saved = true
-                tokens.commitReservation(reservation.id)
+                reservation?.let { tokens.commitReservation(it.id) }
             }
             send(GenerationState.Done(projectId))
         } catch (error: DoodleFlowException) {
             send(GenerationState.Failed(error.message))
         } finally {
-            if (!saved) withContext(NonCancellable) { tokens.releaseReservation(reservation.id) }
+            if (!saved && reservation != null) withContext(NonCancellable) { tokens.releaseReservation(reservation.id) }
         }
     }
 }

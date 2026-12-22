@@ -7,7 +7,9 @@ import android.graphics.Canvas
 import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.doodleflow.core.model.CanvasBounds
 import com.doodleflow.core.model.DrawingPath
@@ -104,7 +106,11 @@ class CanvasRunTest {
         appInFront("com.canvas")
         session.open(drawing)
         settle()
-        capture("overlay-waiting")
+        capture("overlay-bubble")
+        windows.single().performClick()
+        settle()
+        assertEquals(OverlayStage.Menu, session.stage.value)
+        capture("overlay-menu")
         session.place()
         waitUntil("placement") { session.stage.value is OverlayStage.Placing }
         settle()
@@ -132,6 +138,28 @@ class CanvasRunTest {
         session.close()
         settle()
         assertTrue(windows.isEmpty())
+    }
+
+    @Test
+    fun theBubbleFollowsTheFingerAndSnapsToTheOtherEdge() {
+        appInFront("com.canvas")
+        session.open(drawing)
+        settle()
+        val bubble = windows.single()
+        fun position() = (bubble.layoutParams as WindowManager.LayoutParams).let { it.x to it.y }
+        val (startX, startY) = position()
+        fun touch(action: Int, x: Float, y: Float) = bubble.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, x, y, 0))
+        // Robolectric keeps the view at the origin, so view and raw positions are the same here.
+        touch(MotionEvent.ACTION_DOWN, 20f, 20f)
+        touch(MotionEvent.ACTION_MOVE, 20f - 300f, 20f + 200f)
+        assertEquals(startX - 300 to startY + 200, position())
+        touch(MotionEvent.ACTION_MOVE, 20f - startX, 20f + 200f)
+        touch(MotionEvent.ACTION_UP, 20f - startX, 20f + 200f)
+        assertEquals(startY + 200f, position().second.toFloat(), 2f)
+        assertTrue(position().first < 0) // tucked behind the left edge
+        assertEquals(OverlayStage.Waiting, session.stage.value) // a drag is not a tap
+        session.close()
+        settle()
     }
 
     @Test

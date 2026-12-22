@@ -15,6 +15,7 @@ import com.doodleflow.core.model.ScreenPoint
 import com.doodleflow.feature.overlay.session.OverlayStage.Capturing
 import com.doodleflow.feature.overlay.session.OverlayStage.Closed
 import com.doodleflow.feature.overlay.session.OverlayStage.Drawing
+import com.doodleflow.feature.overlay.session.OverlayStage.Menu
 import com.doodleflow.feature.overlay.session.OverlayStage.Placing
 import com.doodleflow.feature.overlay.session.OverlayStage.Waiting
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +56,10 @@ class OverlaySession(
             engine.progress.distinctUntilChangedBy { it.state }.collect { progress ->
                 when (progress.state) {
                     DrawingProgress.State.PAUSED -> pausedAtMillis = now()
-                    DrawingProgress.State.COMPLETED -> if ((_stage.value as? Drawing)?.isStarted == true) onFinished()
+                    DrawingProgress.State.COMPLETED -> if ((_stage.value as? Drawing)?.isStarted == true) {
+                        onFinished()
+                        shrinkAfterFinishing()
+                    }
                     else -> Unit
                 }
             }
@@ -82,6 +86,18 @@ class OverlaySession(
         job = scope.launch {
             val saved = calibrations.getCalibration()?.takeIf { it.isUsableOn(screen.current()) }
             _stage.value = if (saved == null) Placing(drawing) else Placing(drawing, saved.canvas, saved.palette, saved.brush)
+        }
+    }
+
+    fun openMenu() {
+        if (_stage.value == Waiting) _stage.value = Menu
+    }
+
+    /** Leaves "Finished" readable for a moment, then gets out of the way of the other app's buttons. */
+    private fun shrinkAfterFinishing() {
+        job = scope.launch {
+            delay(FINISHED_MILLIS)
+            _stage.value = Waiting
         }
     }
 
@@ -178,6 +194,7 @@ class OverlaySession(
         /** The notification shade comes to the front without the app underneath being announced again. */
         const val SYSTEM_UI = "com.android.systemui"
         const val WINDOW_SETTLE_MILLIS = 400L
+        const val FINISHED_MILLIS = 2_000L
         const val RESUME_GUARD_MILLIS = 600L
     }
 }
