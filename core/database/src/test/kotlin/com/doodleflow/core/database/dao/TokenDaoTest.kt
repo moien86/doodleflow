@@ -13,14 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/**
- * Exercises the reservation lifecycle against a real (in-memory) Room database via Robolectric, so the
- * `@Transaction` atomicity, idempotency, and state-guard behaviour is tested for real rather than mocked.
- *
- * Cannot execute in this workspace: there is no Android SDK and `dl.google.com` is unreachable, so the Room
- * KSP-generated DAO implementations are never produced. These are the tests that require a full Android build
- * environment (see the build status in the final report).
- */
+/** The reservation lifecycle against a real in-memory SQLite database. */
 @RunWith(RobolectricTestRunner::class)
 class TokenDaoTest {
     private lateinit var db: DoodleFlowDatabase

@@ -1,7 +1,20 @@
 package com.doodleflow
 
 import android.app.Application
+import com.doodleflow.core.domain.usecase.AppStartup
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class DoodleFlowApplication : Application()
+class DoodleFlowApplication : Application() {
+    @Inject lateinit var startup: AppStartup
+
+    override fun onCreate() {
+        super.onCreate()
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { startup.run() }
+    }
+}

@@ -1,42 +1,33 @@
 # DoodleFlow
 
-Android app that converts photos or built-in templates into simulated drawing gestures inside Instagram Direct's drawing canvas. Package: `com.doodleflow`. Min SDK 26.
+Turn anything into art. DoodleFlow is an Android app that turns a photo or a template into a line drawing made of real
+strokes. You can save it, share it, or let the app draw it stroke by stroke on the canvas of another app.
 
-## Architecture
-Kotlin, Jetpack Compose, MVVM + Clean Architecture, Hilt, Room, Coroutines/Flow, Navigation Compose, OpenCV. All versions live in `gradle/libs.versions.toml`.
+## What works
 
-## Modules and ownership
-| Module | Purpose | Owner |
-|---|---|---|
-| `:app` | Application, MainActivity, Hilt, global navigation, permissions | Architect |
-| `:core:common` | Shared utilities | Architect |
-| `:core:model` | Shared models (contracts) | Architect (frozen) |
-| `:core:domain` | Repository + engine interfaces, UseCases | Dev 3 |
-| `:core:database` | Room | Dev 4 |
-| `:core:data` | Repository implementations | Dev 4 |
-| `:core:designsystem` | Theme and shared Compose components | Dev 2 |
-| `:feature:home/library/editor/settings` | UI + ViewModels | Dev 2 / Dev 3 |
-| `:feature:overlay` | Floating overlay UI | Dev 2 / Dev 5 |
-| `:engine:image` | OpenCV image-to-paths | Dev 5 |
-| `:engine:drawing` | Gesture execution | Dev 5 |
+- **Create from image** – gallery or camera, four styles, four levels of detail, live preview. Everything runs on the phone.
+- **Templates** – 15 bundled drawings in five categories, with search.
+- **My Creations** – rename, favorite, sort, search, delete, export as PNG, share.
+- **Draw on a canvas** – place the drawing over any app, optionally show it the colours and brush slider, then start,
+  pause or stop. Needs the accessibility service.
+- **Tokens** – 250 to start with; a drawing costs 30 to 60.
+- Light, dark and system theme.
+
+Not there yet: buying tokens (needs Play Billing and a server) and online accounts.
+
+## Build
+
+Needs JDK 17 or newer and the Android SDK with platform 35.
+
+```
+./gradlew assembleDebug
+./gradlew testDebugUnitTest
+python3 scripts/verify_module_dependencies.py
+```
 
 ## Documentation
-- `docs/ARCHITECTURE_CONTRACT.md` authoritative contracts (models, interfaces, conventions)
-- `docs/MODULE_OWNERSHIP.md`, `docs/INTEGRATION_GUIDE.md`, `docs/OPEN_SOURCE_EVALUATION.md`
-- `agent-reports/architecture-report.md` audit and build status
 
-## Dependency rules
-- `:app` assembles everything.
-- features -> `:core:domain`, `:core:model`, `:core:designsystem`; `:feature:overlay` also -> `:engine:drawing`.
-- `:core:domain` -> `:core:model`, `:core:common`
-- `:core:data` -> `:core:domain`, `:core:database`, `:core:model`
-- `:core:database` -> `:core:model`, `:core:common`
-- `:engine:image`, `:engine:drawing` -> `:core:domain`, `:core:model`, `:core:common`
-- No cycles. Do not rename shared contracts in `core.model`, `core.domain.repository`, `core.domain.engine`.
+- [Architecture](docs/ARCHITECTURE.md)
+- [Drawing on another app's canvas](docs/ACCESSIBILITY_INTEGRATION.md), including what to settle before publishing
 
-## Build commands
-```
-python3 scripts/verify_module_dependencies.py
-./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
-```
-Requires JDK 17+ and the Android SDK (platform 35). The Gradle wrapper (8.9) is committed.
+Third-party assets: [Lucide icons](docs/licenses/Lucide-ISC.txt) (ISC), [Inter](docs/licenses/Inter-OFL.txt) (SIL OFL).

@@ -1,28 +1,24 @@
 package com.doodleflow.core.model
 
 /**
- * Everything captured in the overlay calibration flow. All coordinates are screen pixels tied to [screen].
- * A calibration is only ever usable while [isValidFor] holds and [liesWithinScreen] holds; both are
- * re-checked by `OverlayCalibrationManager.validateCalibration()` before every run.
+ * Where to draw on the target app's screen. All coordinates are physical pixels tied to [screen], captured
+ * by the user in the overlay; no position is ever hard-coded for a particular app.
+ * [brush] is null when the user prefers to pick the brush size by hand.
  */
 data class OverlayCalibration(
     val screen: ScreenMetrics,
-    val canvas: CanvasConfiguration,
-    val palette: ColorPaletteConfiguration,
-    val brush: BrushConfiguration,
+    val canvas: CanvasBounds,
+    val palette: ColorPaletteConfiguration = ColorPaletteConfiguration(),
+    val brush: BrushConfiguration? = null,
     val calibratedAtMillis: Long,
 ) {
     /**
-     * False as soon as the display configuration changes: rotation swaps width/height,
-     * a display-size setting changes densityDpi, and another screen changes both.
+     * False as soon as the display changes (rotation, display-size setting, another screen) or when a stored
+     * coordinate does not address the recorded screen.
      */
-    fun isValidFor(current: ScreenMetrics): Boolean = screen == current
-
-    /** Guards against stored coordinates that no longer address the recorded screen. */
-    fun liesWithinScreen(): Boolean {
-        val b = canvas.bounds
-        if (b.right > screen.widthPx || b.bottom > screen.heightPx) return false
-        if (!palette.allInside(screen)) return false
-        return brush.track.start.inside(screen) && brush.track.end.inside(screen)
-    }
+    fun isUsableOn(current: ScreenMetrics): Boolean =
+        screen == current &&
+            canvas.right <= screen.widthPx && canvas.bottom <= screen.heightPx &&
+            palette.allInside(screen) &&
+            (brush == null || (brush.track.start.inside(screen) && brush.track.end.inside(screen)))
 }

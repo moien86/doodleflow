@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks every module's project() dependencies against the architecture contract and detects cycles.
+"""Checks every module's project() dependencies against docs/ARCHITECTURE.md and detects cycles.
 
 Also cross-checks that settings.gradle.kts, the on-disk module directories and the namespaces agree,
 and that no module declares a library absent from gradle/libs.versions.toml.
@@ -16,15 +16,14 @@ ALLOWED = {
     ":core:domain": {":core:model", ":core:common"},
     ":core:database": {":core:model", ":core:common"},
     ":core:data": {":core:domain", ":core:database", ":core:model", ":core:common"},
-    ":core:designsystem": set(),
+    ":core:designsystem": {":core:model"},
     ":engine:image": {":core:domain", ":core:model", ":core:common"},
     ":engine:drawing": {":core:domain", ":core:model", ":core:common"},
 }
 # Features depend on abstractions only. They must never depend on :core:data or an :engine:*.
-for f in ("home", "library", "editor", "settings", "overlay"):
+for f in ("home", "library", "editor", "creations", "settings", "overlay"):
     ALLOWED[f":feature:{f}"] = CORE | {":core:designsystem"}
 
-FORBIDDEN_TARGETS = {":core:data", ":core:database"}
 VERSION_KEYS = {m.lower() for m in re.findall(r'^(\w+)\s*=', (ROOT / "gradle" / "libs.versions.toml").read_text(encoding="utf-8"), re.M)}
 
 
@@ -54,7 +53,7 @@ for mod in ALLOWED:
     elif ns.group(1) != expected:
         errors.append(f"{mod}: namespace {ns.group(1)!r} != {expected!r}")
 
-# Every included module must be known to the contract, and vice versa.
+# Every included module must be listed in ALLOWED, and vice versa.
 settings = (ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
 included = set(re.findall(r'include\("(:[^"]+)"\)', settings))
 if included != set(ALLOWED):

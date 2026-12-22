@@ -21,11 +21,11 @@ android {
 }
 
 dependencies {
-    // Both are api: models appear in every signature, and DoodleFlowException plus the permission
-    // helpers are part of what features and engines must be able to reference.
+    // Both are part of this module's public signatures.
     api(project(":core:model"))
     api(project(":core:common"))
     api(libs.kotlinx.coroutines.core)
+    implementation(libs.javax.inject)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)

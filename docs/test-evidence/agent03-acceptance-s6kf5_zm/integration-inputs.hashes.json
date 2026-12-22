@@ -1,7 +1,0 @@
-{
-  "app\\src\\main\\kotlin\\com\\doodleflow\\DoodleFlowApplication.kt": "df3b3f187d21bef0598143708890fd576f33d6cb33160d6d4cf2a74a6ec87999",
-  "feature\\editor\\src\\main\\kotlin\\com\\doodleflow\\feature\\editor\\navigation\\EditorNavigation.kt": "d4ec5ed33e887d3aa2e0ff2f62bd33c0ed10eef4a8974b0a7f9f92d7c1cf4da6",
-  "feature\\home\\src\\main\\kotlin\\com\\doodleflow\\feature\\home\\navigation\\HomeNavigation.kt": "c472870200f82af30408f77430fe2eb59802ded790c516643e4cc53702448c2f",
-  "feature\\settings\\src\\main\\kotlin\\com\\doodleflow\\feature\\settings\\navigation\\SettingsNavigation.kt": "7103e72401ef11428ec4270ccef5e7170badc7d07f2fb3eb90d772b27fe0e2e6",
-  "scripts\\verify_module_dependencies.py": "f24abdffc3feb6aa85021964c7960578b25117174cfb7587fa9903a390c5ad54"
-}

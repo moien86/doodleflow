@@ -28,11 +28,8 @@ dependencies {
     implementation(project(":core:model"))
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
-    // Flow/CoroutineScope/withContext are used directly here; declared explicitly rather than leaning on the
-    // transitive api exposure from :core:domain.
     implementation(libs.kotlinx.coroutines.core)
 
-    // Pure-JVM unit tests (codec + file store). Catalog (owned by Agent 01) already defines these aliases.
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)

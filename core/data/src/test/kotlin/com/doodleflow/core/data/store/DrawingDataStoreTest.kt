@@ -86,4 +86,15 @@ class FileDrawingDataStoreTest {
         assertThat(store.read(refSlash)).isEqualTo(drawing)
         assertThat(store.read(refColon)).isEqualTo(drawing)
     }
+
+    @Test
+    fun `size counts every drawing and deleteAll clears them`() = runTest {
+        assertThat(store.sizeBytes()).isEqualTo(0)
+        store.write("a", drawing)
+        val one = store.sizeBytes()
+        store.write("b", drawing)
+        assertThat(store.sizeBytes()).isEqualTo(one * 2)
+        store.deleteAll()
+        assertThat(store.sizeBytes()).isEqualTo(0)
+    }
 }

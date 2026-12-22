@@ -1,7 +1,0 @@
-C:/Users/new/dh-toolchain/jdk-17.0.21.1+2/bin/java.exe -version
-openjdk version "17.0.21.1" 2026-11-17
-OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
-OpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sharing)
-
-C:/Users/new/dh-toolchain/jdk-17.0.21.1+2/bin/java.exe -cp C:/Users/new/dh-toolchain/kotlinc/lib/* org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -version
-info: kotlinc-jvm 2.0.21 (JRE 17.0.21.1+2)

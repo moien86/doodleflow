@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 /**
  * Storage for large stroke payloads ([ProcessedDrawing]), kept deliberately OUT of database rows. The
  * database only stores the reference string returned by [write]; the bytes live on disk. Reads of a missing
- * or corrupt file return null, matching `DrawingRepository.load*Drawing` semantics, so a broken blob degrades
+ * or corrupt file return null, so a broken blob degrades
  * to "no drawing" instead of crashing a library listing.
  */
 interface DrawingDataStore {
@@ -22,6 +22,10 @@ interface DrawingDataStore {
 
     /** Delete the file behind [ref]. Safe to call with a null/unknown reference. */
     suspend fun delete(ref: String)
+
+    suspend fun deleteAll()
+
+    suspend fun sizeBytes(): Long
 }
 
 /**
@@ -109,6 +113,15 @@ class FileDrawingDataStore(
     override suspend fun delete(ref: String) = withContext(ioDispatcher) {
         fileFor(ref).takeIf { it.exists() }?.delete()
         Unit
+    }
+
+    override suspend fun deleteAll() = withContext(ioDispatcher) {
+        directory.listFiles()?.forEach { it.delete() }
+        Unit
+    }
+
+    override suspend fun sizeBytes(): Long = withContext(ioDispatcher) {
+        directory.listFiles()?.sumOf { it.length() } ?: 0L
     }
 
     private fun encodeName(key: String): String =

@@ -6,11 +6,6 @@ import com.doodleflow.core.model.DrawingProject
 import com.doodleflow.core.model.DrawingStyle
 import com.doodleflow.core.model.ProjectSource
 
-/**
- * Explicit [ProjectEntity] <-> [DrawingProject] mapping. The persisted discriminator pair
- * (`source_type`, `source_value`) is reconstructed into the sealed [ProjectSource] here and nowhere else,
- * so the single-row representation and the domain sum type cannot drift.
- */
 fun ProjectEntity.toDomain(): DrawingProject = DrawingProject(
     id = id,
     name = name,
@@ -23,15 +18,11 @@ fun ProjectEntity.toDomain(): DrawingProject = DrawingProject(
     complexity = enumValueOf(complexity),
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
+    isFavorite = isFavorite,
 )
 
-/**
- * Build a storable row from a domain project. The drawing-result reference is passed in separately because
- * it is owned by the blob store, not the domain model; [existingDrawingRef] preserves the prior reference
- * on a metadata-only update so a project never loses its pointer to already-saved strokes.
- */
 fun DrawingProject.toEntity(
-    drawingRef: String?,
+    drawingRef: String,
 ): ProjectEntity {
     val (type, value) = when (val s = source) {
         is ProjectSource.Template -> ProjectEntity.SOURCE_TYPE_TEMPLATE to s.templateId
@@ -47,5 +38,6 @@ fun DrawingProject.toEntity(
         drawingRef = drawingRef,
         createdAtMillis = createdAtMillis,
         updatedAtMillis = updatedAtMillis,
+        isFavorite = isFavorite,
     )
 }

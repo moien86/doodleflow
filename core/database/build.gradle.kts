@@ -28,14 +28,9 @@ android {
             isReturnDefaultValues = true
         }
     }
-
-    sourceSets {
-        getByName("androidTest").assets.srcDir(projectDir.resolve("schemas"))
-    }
 }
 
-// Exported Room schemas are checked into schemas/ and consumed by MigrationTestHelper. KSP is a top-level
-// extension, so the args live here rather than inside android/defaultConfig.
+// Room schemas are exported to schemas/ so future migrations can be tested against them.
 ksp {
     arg("room.schemaLocation", projectDir.resolve("schemas").absolutePath)
     arg("room.incremental", "true")
@@ -50,13 +45,11 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
-    // Test libraries that the version catalog (owned by Agent 01) already defines use catalog aliases; only
-    // Robolectric and androidx.test:core lack aliases and stay pinned inline (catalog promotion is a follow-up).
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.room.testing)
-    testImplementation("androidx.test:core:1.6.1")
-    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.core)
 }

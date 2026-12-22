@@ -1,50 +1,42 @@
 package com.doodleflow.core.common.navigation
 
-/**
- * The cross-feature address book. Features cannot depend on each other, so a screen that wants to open
- * another feature's screen with an id needs these names to live below the features.
- *
- * Base route strings are defined here once; each feature's `<NAME>_ROUTE` constant must be assigned from
- * this object rather than repeating the literal. The optional query arguments let a blank new-project
- * entry and a template- or project-scoped entry share one destination, so the existing no-argument
- * `EDITOR_ROUTE` string keeps working as a navigation target.
- */
+/** Every route in the app. Features never import each other; they navigate through these strings. */
 object DoodleFlowRoutes {
     const val HOME = "home"
-    const val LIBRARY = "library"
-    const val EDITOR = "editor"
-    const val OVERLAY = "overlay"
+    const val EXPLORE = "explore"
+    const val CREATIONS = "creations"
     const val SETTINGS = "settings"
+    const val IMPORT = "import"
+    const val TOKENS = "tokens"
+    const val PERMISSIONS = "permissions"
 
+    const val ARG_CATEGORY = "category"
     const val ARG_TEMPLATE_ID = "templateId"
+    const val ARG_IMAGE_URI = "imageUri"
     const val ARG_PROJECT_ID = "projectId"
 
-    /**
-     * Pattern to register in `NavGraphBuilder.editorScreen()`, with both arguments nullable so the
-     * bare `editor` route still matches.
-     */
-    const val EDITOR_PATTERN = "editor?templateId={templateId}&projectId={projectId}"
+    const val EXPLORE_PATTERN = "$EXPLORE?$ARG_CATEGORY={$ARG_CATEGORY}"
+    const val EDITOR_PATTERN = "editor?$ARG_TEMPLATE_ID={$ARG_TEMPLATE_ID}&$ARG_IMAGE_URI={$ARG_IMAGE_URI}"
+    const val CREATION_PATTERN = "creation/{$ARG_PROJECT_ID}"
+    const val CANVAS_PATTERN = "canvas/{$ARG_PROJECT_ID}"
 
-    /** Builds an editor destination; omitting both ids yields the plain new-project route. */
-    fun editor(templateId: String? = null, projectId: String? = null): String = buildString {
-        append(EDITOR)
-        templateId?.let { append("?templateId=").append(encode(it)) }
-        projectId?.let {
-            append(if (templateId == null) "?projectId=" else "&projectId=").append(encode(it))
-        }
-    }
+    /** Destinations shown in the bottom bar. */
+    val TOP_LEVEL = listOf(HOME, EXPLORE, CREATIONS, SETTINGS)
 
-    private const val UNRESERVED =
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+    fun explore(category: String) = "$EXPLORE?$ARG_CATEGORY=${encode(category)}"
+    fun editorForTemplate(templateId: String) = "editor?$ARG_TEMPLATE_ID=${encode(templateId)}"
+    fun editorForImage(imageUri: String) = "editor?$ARG_IMAGE_URI=${encode(imageUri)}"
+    fun creation(projectId: String) = "creation/${encode(projectId)}"
+    fun canvas(projectId: String) = "canvas/${encode(projectId)}"
 
-    /** Percent-encodes the characters that would otherwise break a route query. */
+    private const val UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
+
+    /** Percent-encoding without android.net.Uri, so routes can be tested on the JVM. */
     private fun encode(value: String): String = buildString {
         for (byte in value.toByteArray()) {
             val ch = byte.toInt().toChar()
-            if (ch in UNRESERVED) append(ch) else {
-                val v = byte.toInt() and 0xFF
-                append('%').append(v.toString(16).padStart(2, '0').uppercase())
-            }
+            if (ch in UNRESERVED) append(ch)
+            else append('%').append((byte.toInt() and 0xFF).toString(16).padStart(2, '0').uppercase())
         }
     }
 }
