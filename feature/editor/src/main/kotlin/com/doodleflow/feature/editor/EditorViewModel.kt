@@ -12,10 +12,12 @@ import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TemplateRepository
 import com.doodleflow.core.domain.usecase.DrawingSource
 import com.doodleflow.core.domain.usecase.GenerateDrawingUseCase
+import com.doodleflow.core.domain.usecase.GenerationStage
 import com.doodleflow.core.domain.usecase.GenerationState
 import com.doodleflow.core.domain.usecase.RenderDrawingUseCase
 import com.doodleflow.core.domain.usecase.availableComplexities
 import com.doodleflow.core.model.DrawingComplexity
+import com.doodleflow.core.model.DrawingQuality
 import com.doodleflow.core.model.DrawingSpeed
 import com.doodleflow.core.model.DrawingStyle
 import com.doodleflow.core.model.ProcessedDrawing
@@ -39,6 +41,7 @@ data class EditorUiState(
     val source: DrawingSource? = null,
     val style: DrawingStyle = DrawingStyle.SKETCH,
     val complexity: DrawingComplexity = DrawingComplexity.MEDIUM,
+    val quality: DrawingQuality = DrawingQuality.MAX,
     val invert: Boolean = false,
     val speed: DrawingSpeed = DrawingSpeed.NATURAL,
     val preview: ProcessedDrawing? = null,
@@ -48,6 +51,14 @@ data class EditorUiState(
     /** Non-null from tapping Generate until the result was handled. */
     val generation: GenerationState? = null,
 ) {
+    /** What Generate goes through with these choices, in order. */
+    val stages: List<GenerationStage> get() = GenerationStage.entries.filter {
+        when (it) {
+            GenerationStage.READING_PHOTO, GenerationStage.FINDING_CONTOURS -> source is DrawingSource.Image
+            GenerationStage.SHADING -> source is DrawingSource.Image && style != DrawingStyle.LINE_ART
+            else -> true
+        }
+    }
     val complexities: List<DrawingComplexity> get() = source?.availableComplexities().orEmpty()
     val cost: Int get() = TokenPricing.costFor(complexity)
     val canGenerate: Boolean get() = preview != null && error == null && generation == null
@@ -94,7 +105,7 @@ class EditorViewModel @Inject constructor(
     }
 
     private suspend fun renderPreviews() {
-        _state.map { state -> state.source?.let { it to state.configuration(ProcessingConfiguration.PREVIEW_SIZE_PX) } }
+        _state.map { state -> state.source?.let { it to state.configuration().copy(workingSizePx = state.quality.previewSizePx) } }
             .filterNotNull()
             .distinctUntilChanged()
             .collectLatest { (source, configuration) ->
@@ -114,7 +125,9 @@ class EditorViewModel @Inject constructor(
         for (style in DrawingStyle.entries) {
             val drawing = try {
                 render(source, ProcessingConfiguration(style, DrawingComplexity.SIMPLE, workingSizePx = THUMBNAIL_SIZE_PX))
-            } catch (error: DoodleFlowException) {
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
                 continue // The preview reports the problem; the tile just stays blank.
             }
             _state.update { it.copy(styleThumbnails = it.styleThumbnails + (style to drawing)) }
@@ -124,6 +137,8 @@ class EditorViewModel @Inject constructor(
     fun selectStyle(style: DrawingStyle) = _state.update { it.copy(style = style) }
 
     fun selectComplexity(complexity: DrawingComplexity) = _state.update { it.copy(complexity = complexity) }
+
+    fun selectQuality(quality: DrawingQuality) = _state.update { it.copy(quality = quality) }
 
     fun setInvert(invert: Boolean) = _state.update { it.copy(invert = invert) }
 
@@ -139,7 +154,7 @@ class EditorViewModel @Inject constructor(
         }
         generationJob = viewModelScope.launch {
             try {
-                generateDrawing(source, current.configuration(ProcessingConfiguration.FINAL_SIZE_PX), name)
+                generateDrawing(source, current.configuration(), name)
                     .collect { generation -> _state.update { it.copy(generation = generation) } }
             } catch (error: CancellationException) {
                 throw error
@@ -161,7 +176,11 @@ class EditorViewModel @Inject constructor(
         return "Something went wrong. Please try again."
     }
 
-    private fun EditorUiState.configuration(sizePx: Int) = ProcessingConfiguration(style, complexity, invert, sizePx)
+    private fun EditorUiState.configuration() = ProcessingConfiguration(style, complexity, invert, quality)
+
+    /** Fine flow lines only show their character when they have some pixels to live in. */
+    private val DrawingQuality.previewSizePx: Int
+        get() = if (this == DrawingQuality.ULTRA_MAX) 720 else ProcessingConfiguration.PREVIEW_SIZE_PX
 
     private companion object {
         const val THUMBNAIL_SIZE_PX = 160

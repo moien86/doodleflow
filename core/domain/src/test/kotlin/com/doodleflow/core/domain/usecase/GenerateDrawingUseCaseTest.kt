@@ -15,7 +15,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import com.doodleflow.core.model.DrawingQuality
+import com.doodleflow.core.model.GenerationOutcome
+import com.doodleflow.core.model.UsageEvent
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GenerateDrawingUseCaseTest {
@@ -28,8 +32,10 @@ class GenerateDrawingUseCaseTest {
         val drawings = FakeDrawingRepository(failOnSave)
         val tokens = FakeTokenRepository(welcome)
         val startup = AppStartup(tokens)
+        val usage = FakeUsage()
+        val outcomes get() = usage.events.map { (it as UsageEvent.Generation).outcome }
         val generate = GenerateDrawingUseCase(
-            RenderDrawingUseCase(engine), drawings, tokens, startup, TokenPolicy(unlimited), newId = { "id-1" }, now = { 1_000L },
+            RenderDrawingUseCase(engine), drawings, tokens, startup, TokenPolicy(unlimited), usage, newId = { "id-1" }, now = { 1_000L },
         )
     }
 
@@ -39,9 +45,18 @@ class GenerateDrawingUseCaseTest {
         val states = f.generate(photo, medium, "Us").toList()
 
         assertEquals(
-            GenerationStage.entries.map { GenerationState.Working(it) } + GenerationState.Done("id-1"),
-            states,
+            GenerationStage.entries,
+            states.filterIsInstance<GenerationState.Working>().map { it.stage },
         )
+        val done = states.last() as GenerationState.Done
+        assertEquals("id-1", done.projectId)
+        // Ready to be drawn on screen before it is saved.
+        assertEquals(done.drawing, (states[states.size - 2] as GenerationState.Working).sketch)
+        val event = f.usage.events.single() as UsageEvent.Generation
+        assertEquals(GenerationOutcome.COMPLETED, event.outcome)
+        assertEquals(cost, event.tokens)
+        assertEquals(DrawingQuality.MAX, event.quality)
+        assertEquals(null, event.templateId)
         assertEquals(TokenBalance(100 - cost), f.tokens.balance.value)
         val project = f.drawings.saved.value.getValue("id-1").first
         assertEquals("Us", project.name)
@@ -54,13 +69,15 @@ class GenerateDrawingUseCaseTest {
         val last = f.generate(photo, medium, "Us").toList().last()
         assertEquals(GenerationState.NotEnoughTokens(cost, 10), last)
         assertTrue(f.drawings.saved.value.isEmpty())
+        assertEquals(listOf(GenerationOutcome.NOT_ENOUGH_TOKENS), f.outcomes)
         assertEquals(TokenBalance(10), f.tokens.balance.value)
     }
 
     @Test
     fun anUnlimitedBuildNeverRunsOutOrSpends() = runTest {
         val f = Fixture(welcome = 10, unlimited = true).apply { startup.run() }
-        assertEquals(GenerationState.Done("id-1"), f.generate(photo, medium, "Us").toList().last())
+        assertIs<GenerationState.Done>(f.generate(photo, medium, "Us").toList().last())
+        assertEquals(0, (f.usage.events.single() as UsageEvent.Generation).tokens)
         assertEquals(TokenBalance(10), f.tokens.balance.value)
     }
 
@@ -69,6 +86,7 @@ class GenerateDrawingUseCaseTest {
         val f = Fixture().apply { startup.run() }
         f.engine.failure = DoodleFlowException.ImageProcessing("Nothing to trace")
         assertEquals(GenerationState.Failed("Nothing to trace"), f.generate(photo, medium, "Us").toList().last())
+        assertEquals(listOf(GenerationOutcome.FAILED), f.outcomes)
         assertEquals(TokenBalance(100), f.tokens.balance.value)
     }
 
@@ -88,6 +106,7 @@ class GenerateDrawingUseCaseTest {
         assertEquals(TokenBalance(100 - cost, reserved = cost), f.tokens.balance.value)
         job.cancel()
         runCurrent()
+        assertEquals(listOf(GenerationOutcome.CANCELLED), f.outcomes)
         assertEquals(TokenBalance(100), f.tokens.balance.value)
     }
 

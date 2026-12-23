@@ -12,6 +12,27 @@ class TemplateCatalogTest {
     private val templates = File("src/main/assets/templates.txt").reader().use(TemplateCatalogParser::parse)
 
     @Test
+    fun `nothing in the shipped catalogue is skipped`() {
+        assertThat(templates).hasSize(File("src/main/assets/templates.txt").readLines().count { it.startsWith("T|") })
+    }
+
+    @Test
+    fun `templates this version does not understand are left out`() {
+        val catalogue = """
+            T|a|A|LOVE|SIMPLE|0|1.0
+            0 1 0,0 2000,2000
+            T|b|B|SPACESHIPS|SIMPLE|0|1.0
+            0 1 0,0 2000,2000
+            T|c|C|LOVE|SIMPLE|0|1.0
+            0 1 0,0 9999,x
+            T|d|D
+            T|e|E|LOVE|SIMPLE|0|1.0
+            0 1 0,0 2000,2000
+        """.trimIndent()
+        assertThat(TemplateCatalogParser.parse(catalogue.reader()).map { it.id }).containsExactly("a", "e").inOrder()
+    }
+
+    @Test
     fun `every category has something to show`() {
         assertThat(templates.map { it.category }.toSet()).containsExactlyElementsIn(DrawingCategory.entries)
     }

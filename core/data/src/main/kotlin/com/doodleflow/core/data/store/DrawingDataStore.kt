@@ -33,14 +33,15 @@ interface DrawingDataStore {
  * stored as raw IEEE-754 bits to round-trip exactly — critical for tests that assert a saved drawing equals
  * a loaded one. No external serialisation dependency is introduced.
  *
- * Layout: `DFD1` magic, aspect-ratio bits, path count, then per path a header
+ * Layout: `DFD1` magic (`DFB1` for black-and-white drawings), aspect-ratio bits, path count, then per path a header
  * (`colorIndex brushSizeIndex pointCount`) followed by one `xBits yBits` line per point.
  */
 object ProcessedDrawingCodec {
     private const val MAGIC = "DFD1"
+    private const val MAGIC_BLACK_AND_WHITE = "DFB1"
 
     fun encode(drawing: ProcessedDrawing): String = buildString {
-        append(MAGIC).append('\n')
+        append(if (drawing.isBlackAndWhite) MAGIC_BLACK_AND_WHITE else MAGIC).append('\n')
         append(drawing.aspectRatio.toRawBits()).append('\n')
         append(drawing.paths.size).append('\n')
         for (path in drawing.paths) {
@@ -54,7 +55,8 @@ object ProcessedDrawingCodec {
     fun decode(raw: String): ProcessedDrawing {
         val lines = raw.split('\n')
         var i = 0
-        check(lines.getOrNull(i++) == MAGIC) { "unsupported drawing format" }
+        val magic = lines.getOrNull(i++)
+        check(magic == MAGIC || magic == MAGIC_BLACK_AND_WHITE) { "unsupported drawing format" }
         val aspectRatio = Float.fromBits(lines[i++].trim().toInt())
         val pathCount = lines[i++].trim().toInt()
         val paths = ArrayList<DrawingPath>(pathCount)
@@ -70,7 +72,7 @@ object ProcessedDrawingCodec {
             }
             paths.add(DrawingPath(points, colorIndex, brushSizeIndex))
         }
-        return ProcessedDrawing(paths, aspectRatio)
+        return ProcessedDrawing(paths, aspectRatio, isBlackAndWhite = magic == MAGIC_BLACK_AND_WHITE)
     }
 }
 

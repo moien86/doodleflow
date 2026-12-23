@@ -1,5 +1,7 @@
 package com.doodleflow.feature.overlay.session
 
+import com.doodleflow.core.model.BrushConfiguration
+import com.doodleflow.core.model.BrushTrack
 import com.doodleflow.core.model.CanvasBounds
 import com.doodleflow.core.model.ColorPaletteConfiguration
 import com.doodleflow.core.model.OverlayCalibration
@@ -30,6 +32,16 @@ class PlacementTest {
         val free = assertNotNull(controls(canvas))
         val moved = assertNotNull(controls(canvas, ScreenPoint(540f, free.yPx + 40)))
         assertTrue(moved != free)
+    }
+
+    @Test
+    fun controlsAvoidTheWholeBrushSlider() {
+        val canvas = CanvasBounds(0, 600, 1080, 1800)
+        val y = assertNotNull(controls(canvas)).yPx + 40
+        // Both ends are clear of the controls, the middle is not.
+        val slider = BrushConfiguration(BrushTrack(ScreenPoint(20f, y), ScreenPoint(1060f, y)))
+        val found = assertNotNull(ControlPlacement.find(OverlayCalibration(screen, canvas, ColorPaletteConfiguration(emptyList()), slider, 0)))
+        assertTrue(found.yPx > y || found.yPx + ControlPlacement.HEIGHT_DP * 420 / 160f < y)
     }
 
     @Test

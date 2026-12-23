@@ -2,6 +2,8 @@ package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
 import com.doodleflow.core.domain.engine.ImageProcessingEngine
+import com.doodleflow.core.domain.engine.TraceStage
+import com.doodleflow.core.domain.engine.TraceStep
 import com.doodleflow.core.model.DrawingComplexity
 import com.doodleflow.core.model.DrawingTemplate
 import com.doodleflow.core.model.ProcessedDrawing
@@ -19,14 +21,14 @@ class RenderDrawingUseCase @Inject constructor(private val engine: ImageProcessi
     suspend operator fun invoke(
         source: DrawingSource,
         configuration: ProcessingConfiguration,
-        onTracing: suspend () -> Unit = {},
+        onStep: (TraceStep) -> Unit = {},
     ): ProcessedDrawing = when (source) {
-        is DrawingSource.Image -> engine.traceImage(source.uri, configuration, onTracing)
+        is DrawingSource.Image -> engine.traceImage(source.uri, configuration, onStep)
         is DrawingSource.Template -> {
             if (configuration.complexity > source.template.complexity) {
                 throw DoodleFlowException.ImageProcessing("This template has no ${configuration.complexity} version")
             }
-            onTracing()
+            onStep(TraceStep(TraceStage.DRAWING_LINES))
             engine.styleTemplate(
                 template = source.template.drawing,
                 configuration = configuration,

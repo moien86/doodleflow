@@ -23,9 +23,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -58,12 +60,32 @@ import com.doodleflow.core.designsystem.theme.dfColors
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.model.ProcessedDrawing
 
-fun NavGraphBuilder.homeScreen(onNavigate: (String) -> Unit) {
+/** [isVisible] is false while something else, like the splash screen, still covers Home. */
+fun NavGraphBuilder.homeScreen(isVisible: () -> Boolean, onNavigate: (String) -> Unit) {
     composable(DoodleFlowRoutes.HOME) {
         val viewModel: HomeViewModel = hiltViewModel()
         val state by viewModel.state.collectAsStateWithLifecycle()
         HomeScreen(state, onNavigate)
+        if (state.asksToShareUsage && isVisible()) ShareUsageDialog(viewModel::answerShareUsage)
     }
+}
+
+@Composable
+private fun ShareUsageDialog(onAnswer: (Boolean) -> Unit) {
+    AlertDialog(
+        // Has to be answered once; both answers are one tap away.
+        onDismissRequest = {},
+        title = { Text("Help improve DoodleFlow?") },
+        text = {
+            Text(
+                "DoodleFlow can send anonymous usage statistics to its server: which templates, styles and quality levels " +
+                    "are used, token use, app and Android version, and language.\n\nYour photos, drawings and name always stay " +
+                    "on this phone. You can change this in Settings.",
+            )
+        },
+        confirmButton = { TextButton({ onAnswer(true) }) { Text("Share") } },
+        dismissButton = { TextButton({ onAnswer(false) }) { Text("No thanks") } },
+    )
 }
 
 @Composable

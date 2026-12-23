@@ -5,6 +5,8 @@ import com.doodleflow.core.domain.access.ScreenMetricsProvider
 import com.doodleflow.core.domain.engine.DrawingExecutionEngine
 import com.doodleflow.core.domain.repository.CalibrationRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
+import com.doodleflow.core.domain.repository.UsageRepository
+import com.doodleflow.core.model.UsageEvent
 import com.doodleflow.feature.overlay.session.OverlaySession
 import dagger.Binds
 import dagger.Module
@@ -15,6 +17,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -34,13 +37,20 @@ abstract class OverlayModule {
             settings: SettingsRepository,
             screen: ScreenMetricsProvider,
             notifier: FinishedNotifier,
-        ): OverlaySession = OverlaySession(
-            engine = engine,
-            calibrations = calibrations,
-            settings = settings,
-            screen = screen,
-            onFinished = notifier::notifyFinished,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-        )
+            usage: UsageRepository,
+        ): OverlaySession {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            return OverlaySession(
+                engine = engine,
+                calibrations = calibrations,
+                settings = settings,
+                screen = screen,
+                onFinished = { drawing ->
+                    notifier.notifyFinished()
+                    scope.launch { usage.record(UsageEvent.CanvasRun(drawing.pathCount)) }
+                },
+                scope = scope,
+            )
+        }
     }
 }

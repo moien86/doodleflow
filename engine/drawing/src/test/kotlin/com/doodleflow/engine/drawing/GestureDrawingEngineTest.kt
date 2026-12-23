@@ -123,6 +123,22 @@ class GestureDrawingEngineTest {
     }
 
     @Test
+    fun `the stroke of a stopped run does not count for the next one`() = runTest {
+        val engine = engine()
+        engine.start(drawing(line(0f), line(0.5f), line(1f)), calibration, execution)
+        advanceTimeBy(100)
+        engine.stop()
+        engine.start(drawing(line(0.2f), line(0.8f)), calibration, execution)
+        // Longer than what was left of the old stroke, shorter than the first new one.
+        val stroke = dispatcher.sent.first().durationMillis
+        advanceTimeBy(stroke - 20)
+        assertThat(engine.progress.value.state).isEqualTo(State.RUNNING)
+        assertThat(engine.progress.value.completedPaths).isEqualTo(0)
+        advanceUntilIdle()
+        assertThat(engine.progress.value.completedPaths).isEqualTo(2)
+    }
+
+    @Test
     fun `losing the service fails the run`() = runTest {
         val engine = engine()
         engine.start(drawing(line(0f), line(1f)), calibration, execution)

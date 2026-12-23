@@ -13,6 +13,8 @@ data class DrawingProject(
     val createdAtMillis: Long,
     val updatedAtMillis: Long = createdAtMillis,
     val isFavorite: Boolean = false,
+    /** Null for templates, which are not traced. */
+    val quality: DrawingQuality? = null,
 ) {
     init {
         require(id.isNotBlank()) { "project id must not be blank" }

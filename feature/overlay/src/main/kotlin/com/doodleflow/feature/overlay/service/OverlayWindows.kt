@@ -136,7 +136,16 @@ internal class OverlayWindows(
 
     /** The bubble's place depends on the screen size, and the session may stay on the same stage. */
     fun onScreenChanged() {
-        if (shown == OverlayStage.Waiting) window?.move(::rest)
+        when (shown) {
+            OverlayStage.Waiting -> window?.move(::rest)
+            // Its size and the place of the buttons were computed for the old screen.
+            OverlayStage.Menu -> {
+                window?.close()
+                window = null
+                show(OverlayStage.Menu)
+            }
+            else -> Unit
+        }
     }
 
     /** Works with raw screen positions: positions inside the window would jump as the window follows the finger. */

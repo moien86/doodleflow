@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [27, 34])
 class PhotoToDrawingTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val engine = AndroidImageProcessingEngine(PhotoDecoder(context))
+    private val engine = AndroidImageProcessingEngine(PhotoDecoder(context), FaceFinder())
 
     private fun picture(format: Bitmap.CompressFormat, draw: Canvas.() -> Unit): String {
         val bitmap = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)

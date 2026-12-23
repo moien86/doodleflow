@@ -27,8 +27,10 @@ internal object ControlPlacement {
         val right = screen.widthPx - width - side
         val bottom = screen.heightPx - height - edge
         if (right < 0 || bottom < edge) return null
-        val tools = calibration.palette.colorLocations +
-            listOfNotNull(calibration.brush?.track?.start, calibration.brush?.track?.end)
+        // Every point a run may tap, so also the sizes between the two ends of the brush slider.
+        val tools = calibration.palette.colorLocations + calibration.brush?.let { brush ->
+            (brush.minSizeIndex..brush.maxSizeIndex).map(brush::pointFor)
+        }.orEmpty()
         // The screen edges first; right next to the canvas when a toolbar occupies them.
         return listOf(edge, bottom, calibration.canvas.top - height - side, calibration.canvas.bottom + side)
             .filter { it in edge..bottom }

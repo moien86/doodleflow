@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,8 +30,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.doodleflow.core.designsystem.theme.DfIcons
 import com.doodleflow.core.designsystem.theme.dfColors
@@ -65,6 +68,14 @@ private fun BubbleFace(modifier: Modifier) {
 @Composable
 internal fun BubbleMenu(centre: IntOffset, onRight: Boolean, actions: List<BubbleAction>, onDismiss: () -> Unit) {
     val radius = with(LocalDensity.current) { FAN_RADIUS_DP.dp.toPx() }
+    // Everything here is placed relative to a physical screen edge, whatever direction the language is written in.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        MenuContent(centre, onRight, radius, actions, onDismiss)
+    }
+}
+
+@Composable
+private fun MenuContent(centre: IntOffset, onRight: Boolean, radius: Float, actions: List<BubbleAction>, onDismiss: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
         Box(
             Modifier

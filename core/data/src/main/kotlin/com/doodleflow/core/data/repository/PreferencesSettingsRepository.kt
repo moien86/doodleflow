@@ -25,6 +25,7 @@ class PreferencesSettingsRepository @Inject constructor(@ApplicationContext cont
             .putString(THEME, updated.themeMode.name)
             .putString(NAME, updated.displayName)
             .putString(SPEED, updated.drawingSpeed.name)
+            .apply { updated.shareUsage?.let { putBoolean(SHARE_USAGE, it) } }
             .apply()
     }
 
@@ -34,6 +35,7 @@ class PreferencesSettingsRepository @Inject constructor(@ApplicationContext cont
             themeMode = enumOrDefault(THEME, defaults.themeMode),
             displayName = preferences.getString(NAME, null) ?: defaults.displayName,
             drawingSpeed = enumOrDefault(SPEED, defaults.drawingSpeed),
+            shareUsage = if (preferences.contains(SHARE_USAGE)) preferences.getBoolean(SHARE_USAGE, false) else null,
         )
     }
 
@@ -43,6 +45,7 @@ class PreferencesSettingsRepository @Inject constructor(@ApplicationContext cont
     private companion object {
         const val THEME = "theme"
         const val NAME = "display_name"
+        const val SHARE_USAGE = "share_usage"
         const val SPEED = "drawing_speed"
     }
 }

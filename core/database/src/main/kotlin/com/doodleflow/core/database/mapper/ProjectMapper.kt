@@ -3,6 +3,7 @@ package com.doodleflow.core.database.mapper
 import com.doodleflow.core.database.entity.ProjectEntity
 import com.doodleflow.core.model.DrawingComplexity
 import com.doodleflow.core.model.DrawingProject
+import com.doodleflow.core.model.DrawingQuality
 import com.doodleflow.core.model.DrawingStyle
 import com.doodleflow.core.model.ProjectSource
 
@@ -19,6 +20,7 @@ fun ProjectEntity.toDomain(): DrawingProject = DrawingProject(
     createdAtMillis = createdAtMillis,
     updatedAtMillis = updatedAtMillis,
     isFavorite = isFavorite,
+    quality = quality?.let { enumValueOf<DrawingQuality>(it) },
 )
 
 fun DrawingProject.toEntity(
@@ -39,5 +41,6 @@ fun DrawingProject.toEntity(
         createdAtMillis = createdAtMillis,
         updatedAtMillis = updatedAtMillis,
         isFavorite = isFavorite,
+        quality = quality?.name,
     )
 }

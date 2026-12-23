@@ -1,11 +1,12 @@
 package com.doodleflow.core.data.di
 
 import android.content.Context
-import com.doodleflow.core.data.repository.AssetTemplateRepository
+import com.doodleflow.core.data.repository.TemplateRepositoryImpl
 import com.doodleflow.core.data.repository.CalibrationRepositoryImpl
 import com.doodleflow.core.data.repository.DrawingRepositoryImpl
 import com.doodleflow.core.data.repository.PreferencesSettingsRepository
 import com.doodleflow.core.data.repository.TokenRepositoryImpl
+import com.doodleflow.core.data.repository.UsageRepositoryImpl
 import com.doodleflow.core.data.store.DrawingDataStore
 import com.doodleflow.core.data.store.FileDrawingDataStore
 import com.doodleflow.core.data.support.IoDispatcher
@@ -16,6 +17,7 @@ import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TemplateRepository
 import com.doodleflow.core.domain.repository.TokenRepository
+import com.doodleflow.core.domain.repository.UsageRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -32,6 +34,9 @@ import kotlinx.coroutines.Dispatchers
 abstract class DataModule {
 
     @Binds
+    abstract fun bindUsageRepository(impl: UsageRepositoryImpl): UsageRepository
+
+    @Binds
     @Singleton
     abstract fun bindTokenRepository(impl: TokenRepositoryImpl): TokenRepository
 
@@ -44,7 +49,7 @@ abstract class DataModule {
     abstract fun bindCalibrationRepository(impl: CalibrationRepositoryImpl): CalibrationRepository
 
     @Binds
-    abstract fun bindTemplateRepository(impl: AssetTemplateRepository): TemplateRepository
+    abstract fun bindTemplateRepository(impl: TemplateRepositoryImpl): TemplateRepository
 
     @Binds
     abstract fun bindSettingsRepository(impl: PreferencesSettingsRepository): SettingsRepository

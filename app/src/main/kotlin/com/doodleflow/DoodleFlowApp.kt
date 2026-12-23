@@ -76,7 +76,7 @@ fun DoodleFlowApp(isDark: Boolean) {
                     // The bottom bar already covers the navigation bar inset.
                     if (tab != null) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier,
                 ),
-            ) { Destinations(navController) }
+            ) { Destinations(navController, isHomeVisible = { !showSplash }) }
             if (tab != null) BottomBar(tab) { navController.open(it.route) }
         }
         AnimatedVisibility(showSplash, enter = EnterTransition.None, exit = fadeOut()) {
@@ -86,11 +86,11 @@ fun DoodleFlowApp(isDark: Boolean) {
 }
 
 @Composable
-private fun Destinations(navController: NavHostController) {
+private fun Destinations(navController: NavHostController, isHomeVisible: () -> Boolean) {
     val onNavigate: (String) -> Unit = navController::open
     val onBack: () -> Unit = { navController.popBackStack() }
     NavHost(navController, startDestination = DoodleFlowRoutes.HOME, modifier = Modifier.fillMaxSize()) {
-        homeScreen(onNavigate)
+        homeScreen(isHomeVisible, onNavigate)
         exploreScreen(onNavigate)
         editorScreens(
             onNavigate = onNavigate,

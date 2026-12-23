@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +53,7 @@ fun SettingsScreen(
     state: SettingsUiState,
     onTheme: (ThemeMode) -> Unit,
     onName: (String) -> Unit,
+    onShareUsage: (Boolean) -> Unit,
     onDeleteAll: () -> Unit,
     onNotifications: () -> Unit,
     onPermissions: () -> Unit,
@@ -79,6 +82,10 @@ fun SettingsScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     SettingRow(DfIcons.Shield, "Permissions", onClick = onPermissions)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (state.canShareUsage) {
+                        ShareUsageRow(state.settings.shareUsage == true, onShareUsage)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                     SettingRow(DfIcons.Info, "About DoodleFlow") { dialog = SettingsDialog.ABOUT }
                 }
             }
@@ -144,6 +151,30 @@ private fun SettingRow(icon: ImageVector, title: String, value: String? = null, 
             )
         }
         Icon(DfIcons.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ShareUsageRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(DfIcons.Sparkles, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text("Share usage statistics", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Never your photos, drawings or name. Turning this off also deletes what was sent.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked, onCheckedChange = null)
     }
 }
 

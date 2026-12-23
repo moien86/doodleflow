@@ -2,6 +2,7 @@ package com.doodleflow.core.designsystem.component
 
 import com.doodleflow.core.model.DrawingCategory
 import com.doodleflow.core.model.DrawingComplexity
+import com.doodleflow.core.model.DrawingQuality
 import com.doodleflow.core.model.DrawingSpeed
 import com.doodleflow.core.model.DrawingStyle
 import com.doodleflow.core.model.InkColor
@@ -31,6 +32,13 @@ val DrawingComplexity.label: String
         DrawingComplexity.MEDIUM -> "Medium"
         DrawingComplexity.DETAILED -> "Detailed"
         DrawingComplexity.HIGH_DETAIL -> "High detail"
+    }
+
+val DrawingQuality.label: String
+    get() = when (this) {
+        DrawingQuality.MAX -> "Max"
+        DrawingQuality.ULTRA -> "Ultra"
+        DrawingQuality.ULTRA_MAX -> "Ultra Max"
     }
 
 val DrawingSpeed.label: String

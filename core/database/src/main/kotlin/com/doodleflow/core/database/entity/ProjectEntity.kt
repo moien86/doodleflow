@@ -46,6 +46,10 @@ data class ProjectEntity(
     val updatedAtMillis: Long,
     @ColumnInfo(name = "is_favorite")
     val isFavorite: Boolean,
+
+    /** Null for templates. Since version 2. */
+    @ColumnInfo(name = "quality")
+    val quality: String? = null,
 ) {
     companion object {
         const val SOURCE_TYPE_TEMPLATE = "TEMPLATE"

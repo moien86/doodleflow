@@ -6,7 +6,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,7 +16,7 @@ import androidx.navigation.navArgument
 import com.doodleflow.core.common.navigation.DoodleFlowRoutes
 import com.doodleflow.core.designsystem.theme.DoodleFlowTheme
 import com.doodleflow.core.designsystem.theme.dfColors
-import com.doodleflow.core.domain.usecase.GenerationStage
+import com.doodleflow.core.domain.usecase.DrawingSource
 import com.doodleflow.core.domain.usecase.GenerationState
 
 fun NavGraphBuilder.editorScreens(
@@ -54,14 +53,16 @@ private fun EditorRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val generation = state.generation
-    val stage = when (generation) {
-        is GenerationState.Working -> generation.stage
-        is GenerationState.Done -> GenerationStage.FINALIZING
-        else -> null
-    }
-    if (stage != null) {
-        BackHandler(onBack = viewModel::dismissGeneration)
-        ProgressScreen(stage, onCancel = viewModel::dismissGeneration)
+    if (generation is GenerationState.Working || generation is GenerationState.Done) {
+        // Once the drawing is saved there is nothing left to cancel, only the reveal to skip.
+        val leave = { if (generation is GenerationState.Done) onGenerated(generation.projectId) else viewModel.dismissGeneration() }
+        BackHandler(onBack = leave)
+        ProgressScreen(
+            generation = generation,
+            stages = state.stages,
+            photoUri = (state.source as? DrawingSource.Image)?.uri,
+            onLeave = leave,
+        )
     } else {
         EditorScreen(
             state = state,
@@ -69,13 +70,13 @@ private fun EditorRoute(
             onBack = onBack,
             onStyle = viewModel::selectStyle,
             onComplexity = viewModel::selectComplexity,
+            onQuality = viewModel::selectQuality,
             onInvert = viewModel::setInvert,
             onSpeed = viewModel::selectSpeed,
             onGenerate = viewModel::generate,
         )
     }
     when (generation) {
-        is GenerationState.Done -> LaunchedEffect(generation.projectId) { onGenerated(generation.projectId) }
         is GenerationState.NotEnoughTokens -> AlertDialog(
             onDismissRequest = viewModel::dismissGeneration,
             title = { Text("Not enough tokens") },
@@ -96,6 +97,6 @@ private fun EditorRoute(
             text = { Text("${generation.message}\n\nNo tokens were used.") },
             confirmButton = { TextButton(viewModel::dismissGeneration) { Text("OK") } },
         )
-        is GenerationState.Working, null -> Unit
+        is GenerationState.Working, is GenerationState.Done, null -> Unit
     }
 }

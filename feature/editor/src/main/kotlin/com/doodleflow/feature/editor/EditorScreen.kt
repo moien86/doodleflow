@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,16 +47,18 @@ import com.doodleflow.core.designsystem.component.DfPaper
 import com.doodleflow.core.designsystem.component.DfTokenAmount
 import com.doodleflow.core.designsystem.component.DfTopBar
 import com.doodleflow.core.designsystem.component.label
+import com.doodleflow.core.designsystem.component.paperFor
 import com.doodleflow.core.designsystem.theme.DfIcons
 import com.doodleflow.core.designsystem.theme.DoodleFlowTheme
 import com.doodleflow.core.designsystem.theme.dfColors
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.domain.usecase.DrawingSource
 import com.doodleflow.core.model.DrawingComplexity
+import com.doodleflow.core.model.DrawingQuality
 import com.doodleflow.core.model.DrawingSpeed
 import com.doodleflow.core.model.DrawingStyle
 
-private enum class EditorTab(val label: String) { STYLE("Style"), COMPLEXITY("Complexity"), SETTINGS("Settings") }
+private enum class EditorTab(val label: String) { STYLE("Style"), QUALITY("Quality"), COMPLEXITY("Complexity"), SETTINGS("Settings") }
 
 /** Expects to be shown inside a dark theme. */
 @Composable
@@ -65,6 +68,7 @@ fun EditorScreen(
     onBack: () -> Unit,
     onStyle: (DrawingStyle) -> Unit,
     onComplexity: (DrawingComplexity) -> Unit,
+    onQuality: (DrawingQuality) -> Unit,
     onInvert: (Boolean) -> Unit,
     onSpeed: (DrawingSpeed) -> Unit,
     onGenerate: () -> Unit,
@@ -79,10 +83,12 @@ fun EditorScreen(
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Tabs(tab) { tab = it }
+                    // Only photos are traced; a template already is a drawing.
+                    Tabs(EditorTab.entries.filter { it != EditorTab.QUALITY || state.source is DrawingSource.Image }, tab) { tab = it }
                     Box(Modifier.fillMaxWidth().height(168.dp).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
                         when (tab) {
                             EditorTab.STYLE -> StyleTab(state, onStyle)
+                            EditorTab.QUALITY -> QualityTab(state, onQuality)
                             EditorTab.COMPLEXITY -> ComplexityTab(state, onComplexity)
                             EditorTab.SETTINGS -> SettingsTab(state, onInvert, onSpeed)
                         }
@@ -114,7 +120,7 @@ fun EditorScreen(
 @Composable
 private fun Preview(state: EditorUiState, modifier: Modifier) {
     Box(
-        modifier.clip(RoundedCornerShape(24.dp)).background(MaterialTheme.dfColors.paper),
+        modifier.clip(RoundedCornerShape(24.dp)).background(paperFor(state.preview)),
         contentAlignment = Alignment.Center,
     ) {
         state.preview?.let { DfDrawing(it, Modifier.fillMaxSize().padding(20.dp), "Preview of the drawing") }
@@ -135,9 +141,9 @@ private fun Preview(state: EditorUiState, modifier: Modifier) {
 private val InkOnPaper = Color(0xFF1B1730)
 
 @Composable
-private fun Tabs(selected: EditorTab, onSelect: (EditorTab) -> Unit) {
+private fun Tabs(tabs: List<EditorTab>, selected: EditorTab, onSelect: (EditorTab) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup()) {
-        for (tab in EditorTab.entries) {
+        for (tab in tabs) {
             val isSelected = tab == selected
             Column(
                 Modifier
@@ -202,32 +208,60 @@ private fun StyleTab(state: EditorUiState, onStyle: (DrawingStyle) -> Unit) {
 }
 
 @Composable
+private fun QualityTab(state: EditorUiState, onQuality: (DrawingQuality) -> Unit) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (quality in DrawingQuality.entries) {
+            ChoiceRow(quality == state.quality, { onQuality(quality) }) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(quality.label, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when (quality) {
+                            DrawingQuality.MAX -> "Clean lines, ready quickly"
+                            DrawingQuality.ULTRA -> "More detail and a closer likeness"
+                            DrawingQuality.ULTRA_MAX -> "Pure black and white, finest detail, takes the longest"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DfDetailBars(quality.ordinal + 2)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ComplexityTab(state: EditorUiState, onComplexity: (DrawingComplexity) -> Unit) {
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (complexity in state.complexities) {
-            val selected = complexity == state.complexity
-            val shape = MaterialTheme.shapes.small
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(shape)
-                    .border(
-                        if (selected) 2.dp else 1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                        shape,
-                    )
-                    .selectable(selected, role = Role.RadioButton) { onComplexity(complexity) }
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            ChoiceRow(complexity == state.complexity, { onComplexity(complexity) }) {
                 DfDetailBars(complexity.ordinal + 1)
                 Text(complexity.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 DfTokenAmount(TokenPricing.costFor(complexity))
             }
         }
     }
+}
+
+@Composable
+private fun ChoiceRow(selected: Boolean, onSelect: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    val shape = MaterialTheme.shapes.small
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                shape,
+            )
+            .selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 @Composable

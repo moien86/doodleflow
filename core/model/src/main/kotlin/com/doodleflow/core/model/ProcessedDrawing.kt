@@ -9,10 +9,13 @@ package com.doodleflow.core.model
 data class ProcessedDrawing(
     val paths: List<DrawingPath>,
     val aspectRatio: Float,
+    /** Pure black strokes on pure white paper: shown and exported without greys or colours, with finer nibs. */
+    val isBlackAndWhite: Boolean = false,
 ) {
     init {
         require(paths.isNotEmpty()) { "a processed drawing must contain at least one stroke" }
         require(aspectRatio > 0f && aspectRatio.isFinite()) { "aspectRatio must be positive and finite, got $aspectRatio" }
+        require(!isBlackAndWhite || paths.all { it.colorIndex == 0 }) { "a black-and-white drawing cannot use coloured ink" }
     }
 
     val pathCount: Int get() = paths.size

@@ -1,26 +1,34 @@
 package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
+import com.doodleflow.core.domain.engine.TraceStage
 import com.doodleflow.core.domain.pricing.TokenPolicy
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.TokenRepository
+import com.doodleflow.core.domain.repository.UsageRepository
 import com.doodleflow.core.model.DrawingProject
+import com.doodleflow.core.model.GenerationOutcome
+import com.doodleflow.core.model.ProcessedDrawing
 import com.doodleflow.core.model.ProcessingConfiguration
 import com.doodleflow.core.model.ProjectSource
 import com.doodleflow.core.model.ReservationOutcome
+import com.doodleflow.core.model.UsageEvent
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-enum class GenerationStage { PROCESSING_IMAGE, GENERATING_DRAWING, FINALIZING }
+/** Real phases of a generation, in order. A template skips the ones that only apply to photos. */
+enum class GenerationStage { READING_PHOTO, FINDING_CONTOURS, DRAWING_LINES, SHADING, FINALIZING }
 
 sealed interface GenerationState {
-    data class Working(val stage: GenerationStage) : GenerationState
-    data class Done(val projectId: String) : GenerationState
+    /** [sketch] holds the strokes found so far, null while there are none. */
+    data class Working(val stage: GenerationStage, val sketch: ProcessedDrawing? = null) : GenerationState
+    data class Done(val projectId: String, val drawing: ProcessedDrawing) : GenerationState
     data class NotEnoughTokens(val required: Int, val available: Int) : GenerationState
     data class Failed(val message: String) : GenerationState
 }
@@ -39,6 +47,7 @@ class GenerateDrawingUseCase(
     private val tokens: TokenRepository,
     private val startup: AppStartup,
     private val policy: TokenPolicy,
+    private val usage: UsageRepository,
     private val newId: () -> String,
     private val now: () -> Long,
 ) {
@@ -49,15 +58,29 @@ class GenerateDrawingUseCase(
         tokens: TokenRepository,
         startup: AppStartup,
         policy: TokenPolicy,
-    ) : this(render, drawings, tokens, startup, policy, { UUID.randomUUID().toString() }, System::currentTimeMillis)
+        usage: UsageRepository,
+    ) : this(render, drawings, tokens, startup, policy, usage, { UUID.randomUUID().toString() }, System::currentTimeMillis)
 
     operator fun invoke(
         source: DrawingSource,
         configuration: ProcessingConfiguration,
         name: String,
     ): Flow<GenerationState> = channelFlow {
-        send(GenerationState.Working(GenerationStage.PROCESSING_IMAGE))
+        send(GenerationState.Working(source.firstStage))
         startup.awaitReady()
+        val startedAt = now()
+        suspend fun report(outcome: GenerationOutcome, tokens: Int = 0, strokes: Int = 0) = usage.record(
+            UsageEvent.Generation(
+                templateId = (source as? DrawingSource.Template)?.template?.id,
+                style = configuration.style,
+                complexity = configuration.complexity,
+                quality = configuration.quality.takeIf { source is DrawingSource.Image },
+                outcome = outcome,
+                tokens = tokens,
+                strokes = strokes,
+                durationMillis = now() - startedAt,
+            ),
+        )
         tokens.expireStaleReservations(now())
 
         val projectId = newId()
@@ -68,6 +91,7 @@ class GenerateDrawingUseCase(
             is ReservationOutcome.Reserved -> outcome.reservation
             is ReservationOutcome.Insufficient -> {
                 send(GenerationState.NotEnoughTokens(outcome.requested, outcome.available))
+                report(GenerationOutcome.NOT_ENOUGH_TOKENS)
                 return@channelFlow
             }
             is ReservationOutcome.Replayed, is ReservationOutcome.Conflict ->
@@ -76,10 +100,9 @@ class GenerateDrawingUseCase(
 
         var saved = false
         try {
-            val drawing = render(source, configuration) {
-                send(GenerationState.Working(GenerationStage.GENERATING_DRAWING))
-            }
-            send(GenerationState.Working(GenerationStage.FINALIZING))
+            // Never blocks: there are fewer steps than the channel has room for.
+            val drawing = render(source, configuration) { trySend(GenerationState.Working(it.stage.toGeneration(), it.sketch)) }
+            send(GenerationState.Working(GenerationStage.FINALIZING, drawing))
             val project = DrawingProject(
                 id = projectId,
                 name = name,
@@ -89,6 +112,7 @@ class GenerateDrawingUseCase(
                 },
                 style = configuration.style,
                 complexity = configuration.complexity,
+                quality = configuration.quality.takeIf { source is DrawingSource.Image },
                 createdAtMillis = now(),
             )
             // Saving and spending belong together; do not let a cancellation land between them.
@@ -97,11 +121,27 @@ class GenerateDrawingUseCase(
                 saved = true
                 reservation?.let { tokens.commitReservation(it.id) }
             }
-            send(GenerationState.Done(projectId))
+            send(GenerationState.Done(projectId, drawing))
+            report(GenerationOutcome.COMPLETED, reservation?.amount ?: 0, drawing.pathCount)
         } catch (error: DoodleFlowException) {
             send(GenerationState.Failed(error.message))
         } finally {
-            if (!saved && reservation != null) withContext(NonCancellable) { tokens.releaseReservation(reservation.id) }
+            if (!saved) withContext(NonCancellable) {
+                reservation?.let { tokens.releaseReservation(it.id) }
+                report(if (this@channelFlow.isActive) GenerationOutcome.FAILED else GenerationOutcome.CANCELLED)
+            }
         }
     }
+}
+
+private val DrawingSource.firstStage: GenerationStage
+    get() = when (this) {
+        is DrawingSource.Image -> GenerationStage.READING_PHOTO
+        is DrawingSource.Template -> GenerationStage.DRAWING_LINES
+    }
+
+private fun TraceStage.toGeneration(): GenerationStage = when (this) {
+    TraceStage.FINDING_CONTOURS -> GenerationStage.FINDING_CONTOURS
+    TraceStage.DRAWING_LINES -> GenerationStage.DRAWING_LINES
+    TraceStage.SHADING -> GenerationStage.SHADING
 }

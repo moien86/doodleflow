@@ -130,6 +130,18 @@ class OverlaySessionTest {
     }
 
     @Test
+    fun theNotificationShadePausesButNeverBecomesTheTarget() = runTest {
+        val session = running()
+        session.onAppInFront("com.android.systemui")
+        assertEquals(State.PAUSED, engine.progress.value.state)
+        // Closing the shade is not announced, so the user resumes with the shade as the last thing we heard of.
+        clock += 1_000
+        session.togglePause()
+        session.onAppInFront("com.canvas")
+        assertEquals(State.RUNNING, engine.progress.value.state)
+    }
+
+    @Test
     fun rotationStopsTheRunAndAsksToPlaceAgain() = runTest {
         val session = running()
         session.onScreenChanged()

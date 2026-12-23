@@ -26,6 +26,7 @@ fun NavGraphBuilder.settingsScreens(onNavigate: (String) -> Unit, onBack: () -> 
             state = state,
             onTheme = viewModel::setTheme,
             onName = viewModel::setDisplayName,
+            onShareUsage = viewModel::setShareUsage,
             onDeleteAll = viewModel::deleteAllDrawings,
             onNotifications = rememberNotificationAccess().request,
             onPermissions = { onNavigate(DoodleFlowRoutes.PERMISSIONS) },

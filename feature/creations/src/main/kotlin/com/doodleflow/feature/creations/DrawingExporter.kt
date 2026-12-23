@@ -9,7 +9,6 @@ import android.graphics.Path
 import android.net.Uri
 import com.doodleflow.core.common.file.ExchangeFiles
 import com.doodleflow.core.designsystem.component.DrawingStroke
-import com.doodleflow.core.model.InkColor
 import com.doodleflow.core.model.ProcessedDrawing
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -19,7 +18,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Writes drawings as PNG files on white. */
+/** Writes drawings as PNG files on white. Black-and-white drawings contain these two colours and nothing in between. */
 class DrawingExporter @Inject constructor(@ApplicationContext private val context: Context) {
 
     suspend fun saveTo(drawing: ProcessedDrawing, target: Uri) = withContext(Dispatchers.IO) {
@@ -43,7 +42,7 @@ class DrawingExporter @Inject constructor(@ApplicationContext private val contex
         }
     }
 
-    private fun render(drawing: ProcessedDrawing): Bitmap {
+    internal fun render(drawing: ProcessedDrawing): Bitmap {
         val ratio = drawing.aspectRatio
         val width = if (ratio >= 1) SIDE_PX.toFloat() else SIDE_PX * ratio
         val height = width / ratio
@@ -55,14 +54,15 @@ class DrawingExporter @Inject constructor(@ApplicationContext private val contex
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.WHITE)
         canvas.translate(MARGIN_PX, MARGIN_PX)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paint = Paint().apply {
+            isAntiAlias = !drawing.isBlackAndWhite
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
         for (stroke in drawing.paths) {
-            paint.color = InkColor.of(stroke.colorIndex).argb
-            paint.strokeWidth = DrawingStroke.width(stroke.brushSizeIndex, SIDE_PX.toFloat())
+            paint.color = DrawingStroke.color(drawing, stroke)
+            paint.strokeWidth = DrawingStroke.width(drawing, stroke, SIDE_PX.toFloat())
             // Same midpoint smoothing as the on-screen preview.
             val path = Path()
             val points = stroke.points.map { it.x * width to it.y * height }

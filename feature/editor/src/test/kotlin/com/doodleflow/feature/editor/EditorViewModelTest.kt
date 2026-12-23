@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import com.doodleflow.core.common.DoodleFlowException
 import com.doodleflow.core.common.navigation.DoodleFlowRoutes
 import com.doodleflow.core.domain.engine.ImageProcessingEngine
+import com.doodleflow.core.domain.engine.TraceStep
+import com.doodleflow.core.domain.repository.UsageRepository
+import com.doodleflow.core.model.UsageEvent
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.domain.pricing.TokenPolicy
 import com.doodleflow.core.domain.repository.DrawingRepository
@@ -17,6 +20,7 @@ import com.doodleflow.core.domain.usecase.RenderDrawingUseCase
 import com.doodleflow.core.model.AppSettings
 import com.doodleflow.core.model.DrawingCategory
 import com.doodleflow.core.model.DrawingComplexity
+import com.doodleflow.core.model.DrawingQuality
 import com.doodleflow.core.model.DrawingPath
 import com.doodleflow.core.model.DrawingPoint
 import com.doodleflow.core.model.DrawingProject
@@ -70,7 +74,7 @@ class EditorViewModelTest {
             SavedStateHandle(mapOf(*arguments)),
             FakeTemplates,
             render,
-            GenerateDrawingUseCase(render, drawings, tokens, startup, TokenPolicy()),
+            GenerateDrawingUseCase(render, drawings, tokens, startup, TokenPolicy(), NoUsage),
             settings,
         )
         advanceUntilIdle()
@@ -106,11 +110,33 @@ class EditorViewModelTest {
         advanceUntilIdle()
         assertEquals(
             ProcessingConfiguration(
-                DrawingStyle.PENCIL, DrawingComplexity.HIGH_DETAIL, true, ProcessingConfiguration.PREVIEW_SIZE_PX,
+                DrawingStyle.PENCIL, DrawingComplexity.HIGH_DETAIL, true, DrawingQuality.MAX,
+                ProcessingConfiguration.PREVIEW_SIZE_PX,
             ),
             engine.last,
         )
         assertEquals(100, tokens.balance.value.available)
+    }
+
+    @Test
+    fun theChosenQualityIsWhatGetsGenerated() = runTest(dispatcher) {
+        val viewModel = editor(photo)
+        assertEquals(DrawingQuality.MAX, viewModel.state.value.quality)
+        viewModel.selectQuality(DrawingQuality.ULTRA_MAX)
+        advanceUntilIdle()
+        viewModel.generate()
+        advanceUntilIdle()
+        assertEquals(DrawingQuality.ULTRA_MAX, engine.last?.quality)
+        assertEquals(DrawingQuality.ULTRA_MAX.workingSizePx, engine.last?.workingSizePx)
+        assertEquals(DrawingQuality.ULTRA_MAX, drawings.created.single().quality)
+    }
+
+    @Test
+    fun aBrokenThumbnailDoesNotBreakTheEditor() = runTest(dispatcher) {
+        engine.thumbnailFailure = IllegalStateException("codec crashed")
+        val state = editor(photo).state.value
+        assertEquals(emptyMap(), state.styleThumbnails)
+        assertEquals(true, state.canGenerate)
     }
 
     @Test
@@ -169,13 +195,15 @@ private object FakeTemplates : TemplateRepository {
 private class FakeImageEngine : ImageProcessingEngine {
     var failure: DoodleFlowException? = null
     var hang = false
+    var thumbnailFailure: Exception? = null
     var last: ProcessingConfiguration? = null
 
     override suspend fun traceImage(
         imageUri: String,
         configuration: ProcessingConfiguration,
-        onTracing: suspend () -> Unit,
+        onStep: (TraceStep) -> Unit,
     ): ProcessedDrawing {
+        thumbnailFailure?.takeIf { configuration.workingSizePx < ProcessingConfiguration.PREVIEW_SIZE_PX }?.let { throw it }
         last = configuration
         failure?.let { throw it }
         if (hang) awaitCancellation()
@@ -229,4 +257,10 @@ private class FakeTokens : TokenRepository {
     override suspend fun releasePendingReservations() = 0
     override suspend fun expireStaleReservations(nowMillis: Long) = 0
     override suspend fun grantInitialBalance() = false
+}
+
+private object NoUsage : UsageRepository {
+    override val isAvailable = false
+    override suspend fun record(event: UsageEvent) = Unit
+    override suspend fun sync() = Unit
 }

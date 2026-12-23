@@ -36,7 +36,7 @@ class OverlaySession(
     private val calibrations: CalibrationRepository,
     private val settings: SettingsRepository,
     private val screen: ScreenMetricsProvider,
-    private val onFinished: () -> Unit,
+    private val onFinished: (ProcessedDrawing) -> Unit,
     private val scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
@@ -57,7 +57,7 @@ class OverlaySession(
                 when (progress.state) {
                     DrawingProgress.State.PAUSED -> pausedAtMillis = now()
                     DrawingProgress.State.COMPLETED -> if ((_stage.value as? Drawing)?.isStarted == true) {
-                        onFinished()
+                        drawing?.let(onFinished)
                         shrinkAfterFinishing()
                     }
                     else -> Unit
@@ -168,7 +168,8 @@ class OverlaySession(
     /** Never draw into an app the user did not choose: pause as soon as another one comes to the front. */
     fun onAppInFront(packageName: String) {
         if (_stage.value is Drawing) {
-            appInFront = packageName
+            // The shade is never what the user wants to draw on, and its closing is not announced.
+            if (packageName != SYSTEM_UI) appInFront = packageName
             if (packageName != targetApp) engine.pause()
         } else if (packageName != SYSTEM_UI) {
             appInFront = packageName

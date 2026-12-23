@@ -43,15 +43,20 @@ import com.doodleflow.core.designsystem.component.DfScreen
 import com.doodleflow.core.designsystem.component.DfTopBar
 import com.doodleflow.core.designsystem.theme.DfIcons
 import com.doodleflow.core.domain.access.GestureDispatcher
+import com.doodleflow.core.domain.execution.SpeedProfiles
 import com.doodleflow.core.domain.repository.DrawingRepository
+import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.model.ProcessedDrawing
 import com.doodleflow.feature.overlay.session.OverlaySession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 
 data class CanvasSetupUiState(
@@ -59,6 +64,7 @@ data class CanvasSetupUiState(
     /** Null when the creation no longer exists. */
     val drawing: ProcessedDrawing? = null,
     val isServiceConnected: Boolean = false,
+    val estimatedMinutes: Int = 0,
 )
 
 @HiltViewModel
@@ -66,6 +72,7 @@ class CanvasSetupViewModel @Inject constructor(
     savedState: SavedStateHandle,
     drawings: DrawingRepository,
     dispatcher: GestureDispatcher,
+    settings: SettingsRepository,
     private val session: OverlaySession,
 ) : ViewModel() {
     private val projectId: String = checkNotNull(savedState[DoodleFlowRoutes.ARG_PROJECT_ID])
@@ -73,7 +80,11 @@ class CanvasSetupViewModel @Inject constructor(
     val state: StateFlow<CanvasSetupUiState> = combine(
         flow { emit(drawings.loadDrawing(projectId)) },
         dispatcher.isConnected,
-    ) { drawing, connected -> CanvasSetupUiState(false, drawing, connected) }
+        settings.settings,
+    ) { drawing, connected, preferences ->
+        val millis = drawing?.let { SpeedProfiles.estimateMillis(it, preferences.drawingSpeed) } ?: 0
+        CanvasSetupUiState(false, drawing, connected, (millis / 60_000f).roundToInt())
+    }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CanvasSetupUiState())
 
     fun start() {
@@ -116,7 +127,8 @@ fun CanvasSetupScreen(state: CanvasSetupUiState, onBack: () -> Unit, onOpenSetti
                 DfPaper(drawing, Modifier.fillMaxWidth().height(200.dp))
                 Step(1, "Open the canvas", "DoodleFlow becomes a small bubble. Open the app and the blank canvas you want to draw on.")
                 Step(2, "Place the drawing", "Pick a pen in the other app first. Then tap the bubble, choose Place drawing, and drag it over the canvas.")
-                Step(3, "Watch it draw", "Pause or stop at any time. Touching the screen pauses it too.")
+                Step(3, "Watch it draw", "Pause or stop at any time. Touching the screen pauses it too." +
+                    if (state.estimatedMinutes < 1) "" else " This one takes about ${state.estimatedMinutes} min.")
                 if (!state.isServiceConnected) {
                     DfCard {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

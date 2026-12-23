@@ -100,30 +100,39 @@ internal fun Polyline.wobbled(amplitude: Float, wavelength: Float, random: Rando
  * Keeps the simulated hand from jumping across the canvas.
  */
 internal fun <T> orderedByProximity(items: List<T>, line: (T) -> Polyline, reversed: (T) -> T): List<T> {
-    val remaining = items.toMutableList()
+    // Flat arrays: with thousands of strokes this loop runs millions of times.
+    val ends = FloatArray(items.size * 4)
+    items.forEachIndexed { i, item ->
+        val points = line(item)
+        ends[i * 4] = points.first().x
+        ends[i * 4 + 1] = points.first().y
+        ends[i * 4 + 2] = points.last().x
+        ends[i * 4 + 3] = points.last().y
+    }
+    val remaining = IntArray(items.size) { it }
     val result = ArrayList<T>(items.size)
-    var at = Vec(0f, 0f)
-    while (remaining.isNotEmpty()) {
+    var x = 0f
+    var y = 0f
+    for (left in items.size downTo 1) {
         var best = 0
         var bestDistance = Float.MAX_VALUE
         var flip = false
-        remaining.forEachIndexed { i, item ->
-            val points = line(item)
-            val toStart = abs(points.first().x - at.x) + abs(points.first().y - at.y)
-            val toEnd = abs(points.last().x - at.x) + abs(points.last().y - at.y)
+        for (slot in 0 until left) {
+            val at = remaining[slot] * 4
+            val toStart = abs(ends[at] - x) + abs(ends[at + 1] - y)
+            val toEnd = abs(ends[at + 2] - x) + abs(ends[at + 3] - y)
             if (minOf(toStart, toEnd) < bestDistance) {
                 bestDistance = minOf(toStart, toEnd)
-                best = i
+                best = slot
                 flip = toEnd < toStart
             }
         }
         // Swap-remove: order inside `remaining` does not matter.
         val chosen = remaining[best]
-        remaining[best] = remaining.last()
-        remaining.removeAt(remaining.lastIndex)
-        val oriented = if (flip) reversed(chosen) else chosen
-        result += oriented
-        at = line(oriented).last()
+        remaining[best] = remaining[left - 1]
+        result += if (flip) reversed(items[chosen]) else items[chosen]
+        x = ends[chosen * 4 + if (flip) 0 else 2]
+        y = ends[chosen * 4 + if (flip) 1 else 3]
     }
     return result
 }

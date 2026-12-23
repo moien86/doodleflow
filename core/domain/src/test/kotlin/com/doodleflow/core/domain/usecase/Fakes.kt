@@ -2,6 +2,10 @@ package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
 import com.doodleflow.core.domain.engine.ImageProcessingEngine
+import com.doodleflow.core.domain.engine.TraceStage
+import com.doodleflow.core.domain.engine.TraceStep
+import com.doodleflow.core.domain.repository.UsageRepository
+import com.doodleflow.core.model.UsageEvent
 import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.TokenRepository
 import com.doodleflow.core.model.DrawingCategory
@@ -101,11 +105,11 @@ class FakeImageEngine : ImageProcessingEngine {
     override suspend fun traceImage(
         imageUri: String,
         configuration: ProcessingConfiguration,
-        onTracing: suspend () -> Unit,
+        onStep: (TraceStep) -> Unit,
     ): ProcessedDrawing {
         failure?.let { throw it }
         if (hang) awaitCancellation()
-        onTracing()
+        for (stage in TraceStage.entries) onStep(TraceStep(stage))
         return sampleDrawing
     }
 
@@ -117,4 +121,11 @@ class FakeImageEngine : ImageProcessingEngine {
         lastDetail = detail
         return template
     }
+}
+
+internal class FakeUsage : UsageRepository {
+    val events = mutableListOf<UsageEvent>()
+    override val isAvailable = true
+    override suspend fun record(event: UsageEvent) { events += event }
+    override suspend fun sync() = Unit
 }

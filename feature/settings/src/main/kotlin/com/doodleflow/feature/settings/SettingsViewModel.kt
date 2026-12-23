@@ -6,6 +6,7 @@ import com.doodleflow.core.domain.access.GestureDispatcher
 import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TokenRepository
+import com.doodleflow.core.domain.repository.UsageRepository
 import com.doodleflow.core.model.AppSettings
 import com.doodleflow.core.model.ThemeMode
 import com.doodleflow.core.model.TokenTransaction
@@ -22,6 +23,8 @@ data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
     val balance: Int? = null,
     val storage: StorageUsage? = null,
+    /** Whether this build has a server that statistics could go to. */
+    val canShareUsage: Boolean = false,
 )
 
 data class StorageUsage(val drawings: Int, val bytes: Long)
@@ -32,6 +35,7 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val drawings: DrawingRepository,
     tokens: TokenRepository,
+    private val usage: UsageRepository,
     dispatcher: GestureDispatcher,
 ) : ViewModel() {
     val state: StateFlow<SettingsUiState> = combine(
@@ -40,7 +44,7 @@ class SettingsViewModel @Inject constructor(
         // Recomputed whenever a drawing is added or removed.
         drawings.observeProjects().map { StorageUsage(it.size, drawings.storageUsedBytes()) },
     ) { preferences, balance, storage ->
-        SettingsUiState(preferences, balance.available, storage)
+        SettingsUiState(preferences, balance.available, storage, usage.isAvailable)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(settings.settings.value))
 
     /** Null while loading. */
@@ -50,6 +54,11 @@ class SettingsViewModel @Inject constructor(
     val isAccessibilityConnected: StateFlow<Boolean> = dispatcher.isConnected
 
     fun setTheme(mode: ThemeMode) = settings.update { it.copy(themeMode = mode) }
+
+    fun setShareUsage(share: Boolean) {
+        settings.update { it.copy(shareUsage = share) }
+        viewModelScope.launch { usage.sync() }
+    }
 
     fun setDisplayName(name: String) = settings.update { it.copy(displayName = name) }
 

@@ -73,7 +73,7 @@ fun CreationScreen(state: CreationUiState, actions: CreationActions) {
                 )
                 val project = state.project
                 Text(
-                    "${project.style.label} · ${project.complexity.label} · ${state.drawing.pathCount} strokes · " +
+                    listOfNotNull(project.style.label, project.complexity.label, project.quality?.label).joinToString(" · ") + " · ${state.drawing.pathCount} strokes · " +
                         formatDate(project.createdAtMillis),
                     Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodySmall,

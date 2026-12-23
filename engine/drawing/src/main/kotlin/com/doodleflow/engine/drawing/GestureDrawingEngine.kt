@@ -16,7 +16,6 @@ import com.doodleflow.core.model.ProcessedDrawing
 import com.doodleflow.core.model.ScreenPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,11 +51,13 @@ internal class GestureDrawingEngine(
         // Grouping by tool (stable, so drawing order is kept inside a group) minimises trips to the toolbar.
         val strokes = drawing.paths
             .groupBy { calibration.palette.locationFor(it.colorIndex) to calibration.brush?.pointFor(it.brushSizeIndex) }
-        _progress.value = DrawingProgress(0, drawing.pathCount, State.RUNNING)
         val previous = job
+        // Before the progress restarts: the old run must not take the new state for its own.
+        previous?.cancel()
+        _progress.value = DrawingProgress(0, drawing.pathCount, State.RUNNING)
         job = scope.launch {
-            // A stopped run may still be finishing its last stroke; never let two runs share the screen.
-            previous?.cancelAndJoin()
+            // Its last stroke may still be in flight; never let two runs share the screen.
+            previous?.join()
             val failure = run(strokes, StrokeMapper(calibration.canvas, drawing.aspectRatio, execution), execution)
             _progress.update {
                 when {

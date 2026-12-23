@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TemplateRepository
 import com.doodleflow.core.domain.repository.TokenRepository
+import com.doodleflow.core.domain.repository.UsageRepository
 import com.doodleflow.core.model.DrawingCategory
 import com.doodleflow.core.model.DrawingTemplate
 import com.doodleflow.core.model.ProcessedDrawing
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class HomeUiState(
     val balance: Int? = null,
@@ -22,6 +24,8 @@ data class HomeUiState(
     val hero: ProcessedDrawing? = null,
     val featured: List<DrawingTemplate> = emptyList(),
     val categories: List<CategoryTile> = emptyList(),
+    /** True until the user has said yes or no to sharing usage statistics. */
+    val asksToShareUsage: Boolean = false,
 )
 
 data class CategoryTile(val category: DrawingCategory, val cover: ProcessedDrawing)
@@ -30,7 +34,8 @@ data class CategoryTile(val category: DrawingCategory, val cover: ProcessedDrawi
 class HomeViewModel @Inject constructor(
     templates: TemplateRepository,
     tokens: TokenRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
+    private val usage: UsageRepository,
 ) : ViewModel() {
     val state: StateFlow<HomeUiState> = combine(
         flow { emit(templates.getTemplates()) },
@@ -40,6 +45,7 @@ class HomeViewModel @Inject constructor(
         HomeUiState(
             balance = balance.available,
             displayName = preferences.displayName,
+            asksToShareUsage = usage.isAvailable && preferences.shareUsage == null,
             hero = all.firstOrNull { it.id == HERO_TEMPLATE }?.drawing,
             featured = all.take(FEATURED_COUNT),
             // The simplest artwork stays readable at tile size.
@@ -50,6 +56,11 @@ class HomeViewModel @Inject constructor(
             },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    fun answerShareUsage(share: Boolean) {
+        settings.update { it.copy(shareUsage = share) }
+        viewModelScope.launch { usage.sync() }
+    }
 
     private companion object {
         const val HERO_TEMPLATE = "cute-cat"

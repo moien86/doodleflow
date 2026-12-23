@@ -6,8 +6,9 @@ data class ProcessingConfiguration(
     val complexity: DrawingComplexity = DrawingComplexity.MEDIUM,
     /** Shade light areas instead of dark ones; for photos taken against a dark background. */
     val invert: Boolean = false,
+    val quality: DrawingQuality = DrawingQuality.MAX,
     /** Longest side of the working image, in pixels. Previews use a smaller value than final drawings. */
-    val workingSizePx: Int = FINAL_SIZE_PX,
+    val workingSizePx: Int = quality.workingSizePx,
 ) {
     init {
         require(workingSizePx in 32..2048) { "workingSizePx must be within 32..2048, got $workingSizePx" }
@@ -15,6 +16,5 @@ data class ProcessingConfiguration(
 
     companion object {
         const val PREVIEW_SIZE_PX = 384
-        const val FINAL_SIZE_PX = 640
     }
 }

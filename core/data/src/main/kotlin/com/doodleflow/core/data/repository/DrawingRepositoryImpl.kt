@@ -10,8 +10,12 @@ import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.model.DrawingProject
 import com.doodleflow.core.model.ProcessedDrawing
 import javax.inject.Inject
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Metadata in Room, strokes in files. The file is always written before the row that points at it and deleted
@@ -22,6 +26,7 @@ class DrawingRepositoryImpl @Inject constructor(
     private val store: DrawingDataStore,
     private val clock: TimeProvider,
 ) : DrawingRepository {
+    private val files = Mutex()
 
     override fun observeProjects(): Flow<List<DrawingProject>> =
         dao.observeProjects().map { rows -> rows.map(ProjectEntity::toDomain) }
@@ -33,8 +38,16 @@ class DrawingRepositoryImpl @Inject constructor(
         dao.findDrawingRef(projectId)?.let { store.read(it) }
 
     override suspend fun createProject(project: DrawingProject, drawing: ProcessedDrawing) {
-        val ref = store.write(project.id, drawing)
-        dao.insert(project.toEntity(ref))
+        // Deleting everything must not run between the two halves of a save.
+        files.withLock {
+            val ref = store.write(project.id, drawing)
+            try {
+                dao.insert(project.toEntity(ref))
+            } catch (error: Throwable) {
+                withContext(NonCancellable) { store.delete(ref) }
+                throw error
+            }
+        }
     }
 
     override suspend fun renameProject(projectId: String, name: String) {
@@ -51,8 +64,10 @@ class DrawingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteAllProjects() {
-        dao.deleteAll()
-        store.deleteAll()
+        files.withLock {
+            dao.deleteAll()
+            store.deleteAll()
+        }
     }
 
     override suspend fun storageUsedBytes(): Long = store.sizeBytes()
