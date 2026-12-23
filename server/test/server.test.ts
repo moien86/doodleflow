@@ -218,6 +218,10 @@ describe('statistics', () => {
     expect(overview.qualities).toEqual([{ name: 'ULTRA', count: 2 }])
     expect(overview.templates.map((t: { name: string }) => t.name)).toEqual(['Cute Cat', 'gone'])
 
+    const ofSecond = await get(`/api/users/${second.id}?days=60`)
+    expect(ofSecond.daily.filter((day: { newUsers: number }) => day.newUsers > 0)).toEqual([
+      { date: '2026-06-15', activeUsers: 1, photos: 0, templates: 2, tokens: 40, newUsers: 1 },
+    ])
     expect(await get('/api/qualities?days=30')).toEqual([
       { name: 'ULTRA', attempts: 3, count: 2, failures: 1, averageMillis: 4000, averageStrokes: 500, tokens: 80 },
     ])

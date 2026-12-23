@@ -100,7 +100,12 @@ export class Statistics {
       from,
       ...(userId ? [userId] : []),
     )
-    const joined = this.all(`SELECT ${day('first_seen_at')} AS day, count(*) AS n FROM installations WHERE first_seen_at >= ? GROUP BY 1`, from)
+    const joined = this.all(
+      `SELECT ${day('first_seen_at')} AS day, count(*) AS n
+       FROM installations WHERE first_seen_at >= ? ${userId ? 'AND id = ?' : ''} GROUP BY 1`,
+      from,
+      ...(userId ? [userId] : []),
+    )
     const byDay = new Map(events.map((row) => [row.day, row]))
     const newByDay = new Map(joined.map((row) => [row.day, row.n]))
     const first = Math.floor((from + shift) / DAY)
