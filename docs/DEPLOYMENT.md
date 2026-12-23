@@ -1,7 +1,27 @@
 # Putting the dashboard on your VPS
 
-For AlmaLinux 8, 9 or 10, with or without cPanel. Allow about half an hour. At the end `https://admin.example.com` shows the
-dashboard, and the app can report to the same address.
+For AlmaLinux 8, 9 or 10, with or without cPanel. At the end `https://admin.example.com` shows the dashboard, and the app can
+report to the same address.
+
+## The easy way
+
+1. At your domain provider, or in cPanel's *Zone Editor*, add an **A record**: name `admin`, value: the IPv4 address of the VPS.
+2. Only with cPanel: *Domains* → *Create a New Domain* → `admin.example.com`, with its own document root.
+3. Open a terminal on the server: `ssh root@your-server`, or *Terminal* in WHM. Paste this, with your own address at the end:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/moien86/doodleflow/main/deploy/install.sh -o install.sh && bash install.sh admin.example.com
+```
+
+It asks for a user name and a password for the dashboard, and certbot asks for your email address. It does everything up to step 8
+below. If it stops, it says why; correct that and run it again. On a cPanel server, also turn off caching for this account if
+*NGINX Manager* is on (step 7B).
+
+Continue with [Connect the app](#9-connect-the-app).
+
+## Step by step
+
+The same by hand, in about half an hour.
 
 Replace **admin.example.com** with your own subdomain everywhere. Run all commands as root (`ssh root@your-server`).
 
