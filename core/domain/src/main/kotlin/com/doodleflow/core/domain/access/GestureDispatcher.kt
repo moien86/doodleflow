@@ -1,32 +1,16 @@
 package com.doodleflow.core.domain.access
 
 import com.doodleflow.core.model.GestureStroke
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The only way anything in DoodleFlow puts a touch on screen, so that `:engine:drawing` never touches
- * `AccessibilityService`, `GestureDescription`, or any target-app detail.
- *
- * The implementation is the `AccessibilityService` subclass in `:feature:overlay` (`service/`, owned by
- * Dev 5) and is bound with Hilt there; `:engine:drawing` injects only this interface.
- * See `docs/ACCESSIBILITY_INTEGRATION.md` for the manifest, metadata and permission flow.
+ * The only way the app puts a touch on screen. Implemented in `:feature:overlay` by the accessibility service;
+ * see `docs/ACCESSIBILITY_INTEGRATION.md`.
  */
 interface GestureDispatcher {
-    /** Current usability. Emits the current value on collection and on every connect or disconnect. */
-    fun observeStatus(): Flow<AccessibilityStatus>
+    /** True while the system has our accessibility service bound, i.e. gestures can be sent. */
+    val isConnected: StateFlow<Boolean>
 
-    fun currentStatus(): AccessibilityStatus
-
-    /** Cheap pre-flight check; equivalent to `currentStatus() == CONNECTED`. */
-    fun isReady(): Boolean
-
-    /**
-     * Replays [stroke] as one continuous touch and suspends until it finishes.
-     * Implementations must split any stroke that exceeds the platform's per-gesture path-length or
-     * duration limits, and must never report [DispatchOutcome.Completed] for a gesture that was not run.
-     */
+    /** Replays [stroke] as one continuous touch and suspends until the platform reports how it ended. */
     suspend fun dispatch(stroke: GestureStroke): DispatchOutcome
-
-    /** Best-effort release of the finger if the platform allows it; safe to call when idle. */
-    fun cancelActiveStroke()
 }

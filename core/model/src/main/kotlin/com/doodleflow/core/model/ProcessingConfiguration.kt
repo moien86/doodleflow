@@ -1,19 +1,20 @@
 package com.doodleflow.core.model
 
-/**
- * How [com.doodleflow.core.domain.engine.ImageProcessingEngine] should turn an image into strokes.
- * [complexity] here is a processing input only; the price of a run is read from the project it belongs to.
- */
+/** How a source is turned into strokes. */
 data class ProcessingConfiguration(
-    val style: DrawingStyle = DrawingStyle.LINE_ART,
+    val style: DrawingStyle = DrawingStyle.SKETCH,
     val complexity: DrawingComplexity = DrawingComplexity.MEDIUM,
-    val targetWidth: Int = 1080,
-    val targetHeight: Int = 1080,
+    /** Shade light areas instead of dark ones; for photos taken against a dark background. */
     val invert: Boolean = false,
+    val quality: DrawingQuality = DrawingQuality.MAX,
+    /** Longest side of the working image, in pixels. Previews use a smaller value than final drawings. */
+    val workingSizePx: Int = quality.workingSizePx,
 ) {
     init {
-        require(targetWidth > 0 && targetHeight > 0) {
-            "processing target must be positive, got ${targetWidth}x$targetHeight"
-        }
+        require(workingSizePx in 32..2048) { "workingSizePx must be within 32..2048, got $workingSizePx" }
+    }
+
+    companion object {
+        const val PREVIEW_SIZE_PX = 384
     }
 }

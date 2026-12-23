@@ -1,0 +1,30 @@
+[Unit]
+Description=DoodleFlow server and dashboard
+After=network.target
+
+[Service]
+User=doodleflow
+WorkingDirectory=/opt/doodleflow/server
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/doodleflow/server.env
+ExecStart=/usr/bin/env node --disable-warning=ExperimentalWarning dist/main.js
+Restart=on-failure
+RestartSec=3
+
+# The database lives in /var/lib/doodleflow. Everything else is read-only for the server.
+StateDirectory=doodleflow
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

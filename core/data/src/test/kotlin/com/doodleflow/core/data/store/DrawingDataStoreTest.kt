@@ -28,6 +28,12 @@ class ProcessedDrawingCodecTest {
     }
 
     @Test
+    fun `black and white is remembered`() {
+        val drawing = ProcessedDrawing(listOf(drawing.paths[1]), 1f, isBlackAndWhite = true)
+        assertThat(ProcessedDrawingCodec.decode(ProcessedDrawingCodec.encode(drawing))).isEqualTo(drawing)
+    }
+
+    @Test
     fun `rejects a payload with the wrong magic`() {
         val bad = drawing.let { "DFD0\n0\n1\n0 0 2\n0 0\n0 0\n" }
         runCatching { ProcessedDrawingCodec.decode(bad) }.onSuccess {
@@ -85,5 +91,16 @@ class FileDrawingDataStoreTest {
         assertThat(refSlash).isNotEqualTo(refColon)
         assertThat(store.read(refSlash)).isEqualTo(drawing)
         assertThat(store.read(refColon)).isEqualTo(drawing)
+    }
+
+    @Test
+    fun `size counts every drawing and deleteAll clears them`() = runTest {
+        assertThat(store.sizeBytes()).isEqualTo(0)
+        store.write("a", drawing)
+        val one = store.sizeBytes()
+        store.write("b", drawing)
+        assertThat(store.sizeBytes()).isEqualTo(one * 2)
+        store.deleteAll()
+        assertThat(store.sizeBytes()).isEqualTo(0)
     }
 }

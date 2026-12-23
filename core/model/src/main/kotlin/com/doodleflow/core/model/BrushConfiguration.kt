@@ -19,8 +19,8 @@ data class BrushTrack(val start: ScreenPoint, val end: ScreenPoint) {
  */
 data class BrushConfiguration(
     val track: BrushTrack,
-    val minSizeIndex: Int,
-    val maxSizeIndex: Int,
+    val minSizeIndex: Int = 0,
+    val maxSizeIndex: Int = MAX_SIZE_INDEX,
 ) {
     init {
         require(minSizeIndex >= 0) { "minSizeIndex must be non-negative, got $minSizeIndex" }
@@ -53,5 +53,10 @@ data class BrushConfiguration(
         val t = ((point.xPx - track.start.xPx) * dx + (point.yPx - track.start.yPx) * dy) / squared
         val fraction = t.coerceIn(0f, 1f)
         return minSizeIndex + fraction.times((maxSizeIndex - minSizeIndex)).roundToInt()
+    }
+
+    companion object {
+        /** Drawings use brush sizes `0..MAX_SIZE_INDEX`, thinnest first. */
+        const val MAX_SIZE_INDEX = 3
     }
 }

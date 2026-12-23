@@ -1,6 +1,6 @@
 package com.doodleflow.core.model
 
-import kotlin.test.Test
+import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -21,7 +21,7 @@ class CalibrationContractTest {
         bounds: CanvasBounds = CanvasBounds(60, 300, 1020, 1620),
     ) = OverlayCalibration(
         screen = screen,
-        canvas = CanvasConfiguration(bounds),
+        canvas = bounds,
         palette = ColorPaletteConfiguration(listOf(ScreenPoint(80f, 1900f), ScreenPoint(160f, 1900f))),
         brush = brush(),
         calibratedAtMillis = 1_700_000_000_000L,
@@ -55,15 +55,15 @@ class CalibrationContractTest {
 
     @Test
     fun calibrationIsValidOnlyForTheMatchingDisplay() {
-        assertTrue(calibration().isValidFor(ScreenMetrics(1080, 2400, 420)))
-        assertFalse(calibration().isValidFor(ScreenMetrics(2400, 1080, 420)), "rotation changes size")
-        assertFalse(calibration().isValidFor(ScreenMetrics(1080, 2400, 480)), "display size changes density")
+        assertTrue(calibration().isUsableOn(ScreenMetrics(1080, 2400, 420)))
+        assertFalse(calibration().isUsableOn(ScreenMetrics(2400, 1080, 420)), "rotation changes size")
+        assertFalse(calibration().isUsableOn(ScreenMetrics(1080, 2400, 480)), "display size changes density")
     }
 
     @Test
     fun calibrationRejectsGeometryOutsideTheRecordedScreen() {
-        assertTrue(calibration().liesWithinScreen())
-        assertFalse(calibration(bounds = CanvasBounds(60, 300, 1200, 1620)).liesWithinScreen())
+        assertTrue(calibration().isUsableOn(screen))
+        assertFalse(calibration(bounds = CanvasBounds(60, 300, 1200, 1620)).isUsableOn(screen))
     }
 
     @Test
@@ -74,12 +74,11 @@ class CalibrationContractTest {
     }
 
     @Test
-    fun paletteOrderIsTheContract() {
+    fun paletteFallsBackToTheFirstSwatchAndMayBeEmpty() {
         val palette = ColorPaletteConfiguration(listOf(ScreenPoint(10f, 20f), ScreenPoint(30f, 40f)))
-        assertEquals(2, palette.size)
         assertEquals(ScreenPoint(30f, 40f), palette.locationFor(1))
-        assertFailsWith<IllegalArgumentException> { palette.locationFor(2) }
-        assertFailsWith<IllegalArgumentException> { ColorPaletteConfiguration(emptyList()) }
+        assertEquals(ScreenPoint(10f, 20f), palette.locationFor(5))
+        assertEquals(null, ColorPaletteConfiguration().locationFor(0))
     }
 
     @Test

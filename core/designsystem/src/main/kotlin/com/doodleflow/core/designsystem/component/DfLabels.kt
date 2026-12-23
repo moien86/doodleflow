@@ -1,16 +1,52 @@
 package com.doodleflow.core.designsystem.component
 
-object DfLabels {
-    /** `CUTE_DOODLES` to "Cute Doodles". */
-    fun enumName(name: String): String =
-        name.lowercase().split('_').joinToString(" ") { part ->
-            part.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
-        }
+import com.doodleflow.core.model.DrawingCategory
+import com.doodleflow.core.model.DrawingComplexity
+import com.doodleflow.core.model.DrawingQuality
+import com.doodleflow.core.model.DrawingSpeed
+import com.doodleflow.core.model.DrawingStyle
+import com.doodleflow.core.model.InkColor
 
-    /** Same as [enumName] but keeps a single word lowercase for use inside a sentence. */
-    fun enumNameInSentence(name: String): String = enumName(name).lowercase()
+/** User-facing names of the domain vocabularies. Exhaustive, so a new value cannot ship without a label. */
+val DrawingCategory.label: String
+    get() = when (this) {
+        DrawingCategory.LOVE -> "Love"
+        DrawingCategory.WORDS -> "Love Notes"
+        DrawingCategory.ANIMALS -> "Animals"
+        DrawingCategory.CHARACTERS -> "Characters"
+        DrawingCategory.FLOWERS -> "Flowers"
+        DrawingCategory.NATURE -> "Nature"
+    }
 
-    /** "1 project" / "3 projects" — the plural is decided from the count, never stored. */
-    fun plural(count: Int, one: String, many: String = one + "s"): String =
-        "$count ${if (count == 1) one else many}"
-}
+val DrawingStyle.label: String
+    get() = when (this) {
+        DrawingStyle.SKETCH -> "Sketch"
+        DrawingStyle.LINE_ART -> "Line Art"
+        DrawingStyle.PENCIL -> "Pencil"
+        DrawingStyle.ARTISTIC -> "Artistic"
+    }
+
+val DrawingComplexity.label: String
+    get() = when (this) {
+        DrawingComplexity.SIMPLE -> "Simple"
+        DrawingComplexity.MEDIUM -> "Medium"
+        DrawingComplexity.DETAILED -> "Detailed"
+        DrawingComplexity.HIGH_DETAIL -> "High detail"
+    }
+
+val DrawingQuality.label: String
+    get() = when (this) {
+        DrawingQuality.MAX -> "Max"
+        DrawingQuality.ULTRA -> "Ultra"
+        DrawingQuality.ULTRA_MAX -> "Ultra Max"
+    }
+
+val DrawingSpeed.label: String
+    get() = when (this) {
+        DrawingSpeed.FAST -> "Fast"
+        DrawingSpeed.NATURAL -> "Natural"
+        DrawingSpeed.DETAILED -> "Careful"
+    }
+
+val InkColor.label: String
+    get() = name.lowercase()

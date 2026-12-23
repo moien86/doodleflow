@@ -1,11 +1,8 @@
 package com.doodleflow.core.model
 
 /**
- * A user-owned drawing that can be saved, listed and reloaded.
- * [complexity] is the single authority for what the run costs: charge `TokenPricing.costFor(project.complexity)`
- * and never re-derive a price from the strokes. The strokes themselves are persisted through
- * `DrawingRepository.saveDrawing(projectId, ...)` and reloaded with `loadDrawing(projectId)`; this model
- * carries no storage path, so Dev 4 owns the on-disk format.
+ * A finished drawing in "My Creations". The strokes are stored separately and loaded through
+ * `DrawingRepository.loadDrawing(id)`, so listing creations stays cheap.
  */
 data class DrawingProject(
     val id: String,
@@ -15,6 +12,9 @@ data class DrawingProject(
     val complexity: DrawingComplexity,
     val createdAtMillis: Long,
     val updatedAtMillis: Long = createdAtMillis,
+    val isFavorite: Boolean = false,
+    /** Null for templates, which are not traced. */
+    val quality: DrawingQuality? = null,
 ) {
     init {
         require(id.isNotBlank()) { "project id must not be blank" }

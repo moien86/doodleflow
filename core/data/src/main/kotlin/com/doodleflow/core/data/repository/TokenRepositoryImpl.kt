@@ -9,7 +9,6 @@ import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.domain.repository.TokenRepository
 import com.doodleflow.core.model.ReservationOutcome
 import com.doodleflow.core.model.TokenBalance
-import com.doodleflow.core.model.TokenReservation
 import com.doodleflow.core.model.TokenTransaction
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -34,8 +33,6 @@ class TokenRepositoryImpl @Inject constructor(
 
     override fun observeBalance(): Flow<TokenBalance> = dao.observeBalance().map { it.toTokenBalance() }
 
-    override suspend fun getBalance(): TokenBalance = dao.currentBalance().toTokenBalance()
-
     override suspend fun reserveTokens(
         amount: Int,
         referenceId: String,
@@ -59,15 +56,6 @@ class TokenRepositoryImpl @Inject constructor(
 
     override suspend fun releaseReservation(reservationId: String): Boolean =
         dao.release(reservationId, clock.nowMillis())
-
-    override suspend fun findReservationByReference(referenceId: String): TokenReservation? =
-        dao.findReservationByReference(referenceId)?.toDomain()
-
-    override suspend fun getReservation(reservationId: String): TokenReservation? =
-        dao.findReservationById(reservationId)?.toDomain()
-
-    override suspend fun getPendingReservations(): List<TokenReservation> =
-        dao.findPendingReservations().map { it.toDomain() }
 
     override suspend fun releasePendingReservations(): Int = dao.releaseAllPending(clock.nowMillis())
 

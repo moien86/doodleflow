@@ -1,5 +1,6 @@
 *.iml
 .gradle/
+.kotlin/
 /local.properties
 /.idea/
 .DS_Store
@@ -7,3 +8,14 @@ build/
 /captures
 .externalNativeBuild
 .cxx
+
+# Server and dashboard
+node_modules/
+/server/dist/
+/server/data/
+/admin/dist/
+/admin/test-results/
+/admin/playwright-report/
+*.db
+*.db-*
+.env

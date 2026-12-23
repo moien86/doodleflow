@@ -1,42 +1,49 @@
 # DoodleFlow
 
-Android app that converts photos or built-in templates into simulated drawing gestures inside Instagram Direct's drawing canvas. Package: `com.doodleflow`. Min SDK 26.
+Turn anything into art. DoodleFlow is an Android app that turns a photo or a template into a line drawing made of real
+strokes. You can save it, share it, or let the app draw it stroke by stroke on the canvas of another app.
 
-## Architecture
-Kotlin, Jetpack Compose, MVVM + Clean Architecture, Hilt, Room, Coroutines/Flow, Navigation Compose, OpenCV. All versions live in `gradle/libs.versions.toml`.
+## What works
 
-## Modules and ownership
-| Module | Purpose | Owner |
-|---|---|---|
-| `:app` | Application, MainActivity, Hilt, global navigation, permissions | Architect |
-| `:core:common` | Shared utilities | Architect |
-| `:core:model` | Shared models (contracts) | Architect (frozen) |
-| `:core:domain` | Repository + engine interfaces, UseCases | Dev 3 |
-| `:core:database` | Room | Dev 4 |
-| `:core:data` | Repository implementations | Dev 4 |
-| `:core:designsystem` | Theme and shared Compose components | Dev 2 |
-| `:feature:home/library/editor/settings` | UI + ViewModels | Dev 2 / Dev 3 |
-| `:feature:overlay` | Floating overlay UI | Dev 2 / Dev 5 |
-| `:engine:image` | OpenCV image-to-paths | Dev 5 |
-| `:engine:drawing` | Gesture execution | Dev 5 |
+- **Create from image** – gallery or camera, four styles, four levels of detail, live preview. Three
+  quality levels: Max, Ultra, and Ultra Max, which is strictly black and white. Everything runs on the phone.
+- **Watch it being drawn** – the progress screen shows the real steps of the work and draws the lines as they are found.
+- **Templates** – 66 bundled drawings in six categories, most of them for couples, including love notes in Persian and English, with search.
+- **My Creations** – rename, favorite, sort, search, delete, export as PNG, share.
+- **Draw on a canvas** – place the drawing over any app, move, resize, rotate or stretch it with your
+  fingers, optionally show it the colours and brush slider, then start, pause or stop. Needs the accessibility service.
+- **Tokens** – 250 to start with; a drawing costs 30 to 60.
+- **Premium** – unlimited drawings, the two higher quality levels and all templates for 30 or 365 days, sold in Myket.
+  Only in release builds that were given a Myket key; otherwise nothing is locked.
+- Light, dark and system theme.
+- **Dashboard** – usage statistics of people who agreed to share them, and template management, on your own server.
+
+Not there yet: online accounts, and selling in other stores.
+
+## Build
+
+Needs JDK 17 or newer and the Android SDK with platform 35.
+
+```
+./gradlew assembleDebug
+./gradlew testDebugUnitTest lintDebug
+scripts/test_premium.sh
+python3 scripts/verify_module_dependencies.py
+```
+
+The app never goes online unless it is built with the address of a server: `-Pdoodleflow.serverUrl=https://admin.example.com`.
 
 ## Documentation
-- `docs/ARCHITECTURE_CONTRACT.md` authoritative contracts (models, interfaces, conventions)
-- `docs/MODULE_OWNERSHIP.md`, `docs/INTEGRATION_GUIDE.md`, `docs/OPEN_SOURCE_EVALUATION.md`
-- `agent-reports/architecture-report.md` audit and build status
 
-## Dependency rules
-- `:app` assembles everything.
-- features -> `:core:domain`, `:core:model`, `:core:designsystem`; `:feature:overlay` also -> `:engine:drawing`.
-- `:core:domain` -> `:core:model`, `:core:common`
-- `:core:data` -> `:core:domain`, `:core:database`, `:core:model`
-- `:core:database` -> `:core:model`, `:core:common`
-- `:engine:image`, `:engine:drawing` -> `:core:domain`, `:core:model`, `:core:common`
-- No cycles. Do not rename shared contracts in `core.model`, `core.domain.repository`, `core.domain.engine`.
+- [Architecture](docs/ARCHITECTURE.md)
+- [Server and dashboard](docs/SERVER.md): what is collected, the protocol, security
+- [Putting the dashboard on a VPS](docs/DEPLOYMENT.md)
+- [Selling Premium in Myket](docs/SELLING.md), step by step
+- [Drawing on another app's canvas](docs/ACCESSIBILITY_INTEGRATION.md), including what to settle before publishing
 
-## Build commands
-```
-python3 scripts/verify_module_dependencies.py
-./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
-```
-Requires JDK 17+ and the Android SDK (platform 35). The Gradle wrapper (8.9) is committed.
+Third-party assets: [Lucide icons](docs/licenses/Lucide-ISC.txt) (ISC), [Inter](docs/licenses/Inter-OFL.txt) (SIL OFL),
+[OpenMoji](docs/licenses/OpenMoji-CC-BY-SA-4.0.txt) (CC BY-SA 4.0), and lettering traced from
+[Vazirmatn](docs/licenses/Vazirmatn-OFL.txt) and [Dancing Script](docs/licenses/DancingScript-OFL.txt) (SIL OFL).
+
+Templates adapted from OpenMoji (all by the OpenMoji project, openmoji.org) were converted to pen strokes, recolored and
+combined into scenes. Those adapted drawings in `core/data/src/main/assets/templates.txt` stay under CC BY-SA 4.0.

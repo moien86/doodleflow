@@ -1,26 +1,19 @@
 package com.doodleflow.core.model
 
-/**
- * Complete execution settings for one run: tempo, dynamics, ordering and pauses.
- * Kept separate from [DrawingConfiguration] because this is a user preference, while that is
- * device calibration — the two change for different reasons and are persisted differently.
- * Obtain the canonical values for a [DrawingSpeed] from
- * `com.doodleflow.core.domain.execution.SpeedProfiles.forSpeed`.
- */
+/** Tempo of a canvas run. Stroke time scales with stroke length, from [diagonalStrokeMillis] down to [minStrokeMillis]. */
 data class DrawingExecutionConfiguration(
-    val speed: DrawingSpeed,
-    val timing: StrokeTiming,
-    val order: StrokeOrder = StrokeOrder.TEMPLATE,
-    /** Hold-off after finishing a stroke, before selecting the next colour or size. */
-    val pauseAfterPathMillis: Long = 0L,
-    /** Extra hold-off after a palette tap, letting the target app commit the colour. */
-    val pauseAfterColorChangeMillis: Long = 0L,
-    /** Extra hold-off after a brush-size drag, letting the target app commit the size. */
-    val pauseAfterBrushChangeMillis: Long = 0L,
+    /** Time for a stroke as long as the canvas diagonal. */
+    val diagonalStrokeMillis: Long,
+    val minStrokeMillis: Long,
+    val pauseAfterStrokeMillis: Long,
+    /** Pause after tapping a colour swatch or the brush slider, so the target app can react. */
+    val pauseAfterToolChangeMillis: Long,
 ) {
     init {
-        require(pauseAfterPathMillis >= 0) { "pauseAfterPathMillis cannot be negative" }
-        require(pauseAfterColorChangeMillis >= 0) { "pauseAfterColorChangeMillis cannot be negative" }
-        require(pauseAfterBrushChangeMillis >= 0) { "pauseAfterBrushChangeMillis cannot be negative" }
+        require(minStrokeMillis > 0) { "minStrokeMillis must be positive, got $minStrokeMillis" }
+        require(diagonalStrokeMillis >= minStrokeMillis) {
+            "diagonalStrokeMillis ($diagonalStrokeMillis) must be >= minStrokeMillis ($minStrokeMillis)"
+        }
+        require(pauseAfterStrokeMillis >= 0 && pauseAfterToolChangeMillis >= 0) { "pauses cannot be negative" }
     }
 }

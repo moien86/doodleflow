@@ -1,6 +1,6 @@
 package com.doodleflow.core.model
 
-import kotlin.test.Test
+import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -17,16 +17,9 @@ class ExecutionContractTest {
             DrawingProgress(3, 10, DrawingProgress.State.FAILED)
         }
         assertFailsWith<IllegalArgumentException> {
-            DrawingProgress(3, 10, DrawingProgress.State.RUNNING, DrawingFailure.INTERRUPTED)
+            DrawingProgress(3, 10, DrawingProgress.State.RUNNING, DrawingFailure.DISPATCH_REJECTED)
         }
         assertNull(DrawingProgress.IDLE.failure)
-    }
-
-    @Test
-    fun diagnosticTextOnlyAccompaniesAFailure() {
-        assertFailsWith<IllegalArgumentException> {
-            DrawingProgress(3, 10, DrawingProgress.State.STOPPED, detail = "stalled")
-        }
     }
 
     @Test
@@ -36,15 +29,6 @@ class ExecutionContractTest {
         assertEquals(10, running.totalPaths)
         assertFailsWith<IllegalArgumentException> { DrawingProgress(11, 10, DrawingProgress.State.RUNNING) }
         assertFailsWith<IllegalArgumentException> { DrawingProgress(0, -1, DrawingProgress.State.IDLE) }
-    }
-
-    @Test
-    fun timingBoundsAreEnforced() {
-        val valid = StrokeTiming(420L, 16L, 45L, StrokeEasing.EASE_IN_OUT, 0.25f)
-        assertFailsWith<IllegalArgumentException> { valid.copy(minPointIntervalMillis = 0L) }
-        assertFailsWith<IllegalArgumentException> { valid.copy(maxPointIntervalMillis = 4L) }
-        assertFailsWith<IllegalArgumentException> { valid.copy(jitterFraction = 0.9f) }
-        assertFailsWith<IllegalArgumentException> { valid.copy(strokeDurationMillis = 0L) }
     }
 
     @Test
@@ -58,18 +42,16 @@ class ExecutionContractTest {
     }
 
     @Test
-    fun executionPausesCannotBeNegative() {
-        val base = DrawingExecutionConfiguration(
-            speed = DrawingSpeed.NATURAL,
-            timing = StrokeTiming(420L, 16L, 45L, StrokeEasing.EASE_IN_OUT, 0.25f),
-        )
-        assertFailsWith<IllegalArgumentException> { base.copy(pauseAfterPathMillis = -1L) }
-        assertFailsWith<IllegalArgumentException> { base.copy(pauseAfterColorChangeMillis = -1L) }
-        assertFailsWith<IllegalArgumentException> { base.copy(pauseAfterBrushChangeMillis = -1L) }
+    fun executionTimingBoundsAreEnforced() {
+        val valid = DrawingExecutionConfiguration(800, 80, 40, 300)
+        assertFailsWith<IllegalArgumentException> { valid.copy(minStrokeMillis = 0) }
+        assertFailsWith<IllegalArgumentException> { valid.copy(diagonalStrokeMillis = 10) }
+        assertFailsWith<IllegalArgumentException> { valid.copy(pauseAfterStrokeMillis = -1) }
+        assertFailsWith<IllegalArgumentException> { valid.copy(pauseAfterToolChangeMillis = -1) }
     }
 
     @Test
-    fun processedDrawingHasNoPricingOfItsOwn() {
+    fun processedDrawingNeedsStrokesAndAPositiveAspectRatio() {
         val drawing = ProcessedDrawing(
             paths = listOf(DrawingPath(listOf(DrawingPoint(0f, 0f), DrawingPoint(1f, 1f)))),
             aspectRatio = 1f,

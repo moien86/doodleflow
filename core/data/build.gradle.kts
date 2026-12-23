@@ -20,20 +20,25 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:database"))
     implementation(project(":core:model"))
+    implementation(project(":core:common"))
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
-    // Flow/CoroutineScope/withContext are used directly here; declared explicitly rather than leaning on the
-    // transitive api exposure from :core:domain.
     implementation(libs.kotlinx.coroutines.core)
 
-    // Pure-JVM unit tests (codec + file store). Catalog (owned by Agent 01) already defines these aliases.
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.androidx.room.runtime)
+    testImplementation(libs.androidx.test.core)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
 }

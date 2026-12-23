@@ -9,7 +9,6 @@ import com.doodleflow.core.database.mapper.toEntity
 import com.doodleflow.core.model.BrushConfiguration
 import com.doodleflow.core.model.BrushTrack
 import com.doodleflow.core.model.CanvasBounds
-import com.doodleflow.core.model.CanvasConfiguration
 import com.doodleflow.core.model.ColorPaletteConfiguration
 import com.doodleflow.core.model.DrawingComplexity
 import com.doodleflow.core.model.DrawingProject
@@ -27,11 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/**
- * Persistence + recoverability tests for projects and calibration against a real in-memory Room database.
- * Verifies that rows survive a read-back (the "recoverable after application restart" guarantee, approximated
- * here by re-querying) and that ordering/reference updates behave. Requires a full Android build to run.
- */
+/** Room queries against a real in-memory SQLite database. */
 @RunWith(RobolectricTestRunner::class)
 class PersistenceDaoTest {
     private lateinit var db: DoodleFlowDatabase
@@ -64,51 +59,46 @@ class PersistenceDaoTest {
     @Test
     fun projectRoundTripsThroughDao() = runTest {
         val original = project("p1", "Sunset", 10L, 20L)
-        projects.upsert(original.toEntity(drawingRef = null))
-        assertThat(projects.findById("p1")?.toDomain()).isEqualTo(original)
-    }
-
-    @Test
-    fun projectsListedNewestModifiedFirst() = runTest {
-        projects.upsert(project("a", "A", 1L, 5L).toEntity(null))
-        projects.upsert(project("b", "B", 1L, 9L).toEntity(null))
-        projects.upsert(project("c", "C", 1L, 7L).toEntity(null))
-        val order = projects.observeProjects().first().map { it.id }
-        assertThat(order).containsExactly("b", "c", "a").inOrder()
-    }
-
-    @Test
-    fun upsertReplacesById_andSetDrawingRefLinksStrokes() = runTest {
-        projects.upsert(project("p1", "Old", 10L, 20L).toEntity(drawingRef = null))
-        assertThat(projects.findDrawingRef("p1")).isNull()
-
-        // Metadata-only save must not wipe an existing drawing reference.
-        val rows = projects.setDrawingRef("p1", "ref1", 30L)
-        assertThat(rows).isEqualTo(1)
+        projects.insert(original.toEntity(drawingRef = "ref1"))
+        assertThat(projects.observeProject("p1").first()?.toDomain()).isEqualTo(original)
         assertThat(projects.findDrawingRef("p1")).isEqualTo("ref1")
-
-        projects.upsert(project("p1", "Renamed", 10L, 40L).toEntity(drawingRef = "ref1"))
-        val reloaded = projects.findById("p1")!!
-        assertThat(reloaded.name).isEqualTo("Renamed")
-        assertThat(reloaded.drawingRef).isEqualTo("ref1")
     }
 
     @Test
-    fun deleteRemovesRowAndIsAbsentAfterwards() = runTest {
-        projects.upsert(project("p1", "X", 1L, 1L).toEntity(null))
+    fun projectsAreListedNewestFirst() = runTest {
+        for ((id, created) in listOf("a" to 1L, "b" to 9L, "c" to 5L)) {
+            projects.insert(project(id, id, created, created).toEntity("ref-$id"))
+        }
+        assertThat(projects.observeProjects().first().map { it.id }).containsExactly("b", "c", "a").inOrder()
+    }
+
+    @Test
+    fun renameAndFavoriteChangeOnlyTheirColumn() = runTest {
+        val original = project("p1", "Old", 10L, 20L)
+        projects.insert(original.toEntity("ref1"))
+        projects.rename("p1", "New", 30L)
+        projects.setFavorite("p1", true)
+        assertThat(projects.observeProject("p1").first()?.toDomain())
+            .isEqualTo(original.copy(name = "New", updatedAtMillis = 30L, isFavorite = true))
+    }
+
+    @Test
+    fun deletedProjectsAreGone() = runTest {
+        projects.insert(project("p1", "X", 1L, 1L).toEntity("r1"))
+        projects.insert(project("p2", "Y", 1L, 1L).toEntity("r2"))
         projects.deleteById("p1")
-        assertThat(projects.findById("p1")).isNull()
-        // Updating a missing project's ref reports zero rows rather than inserting a partial row.
-        assertThat(projects.setDrawingRef("p1", "ref", 2L)).isEqualTo(0)
+        assertThat(projects.observeProjects().first().map { it.id }).containsExactly("p2")
+        projects.deleteAll()
+        assertThat(projects.observeProjects().first()).isEmpty()
     }
 
     @Test
     fun calibrationSingletonPersistsAndClears() = runTest {
         val sample = OverlayCalibration(
             screen = ScreenMetrics(1080, 2400, 420),
-            canvas = CanvasConfiguration(CanvasBounds(0, 100, 1080, 1200)),
+            canvas = CanvasBounds(0, 100, 1080, 1200),
             palette = ColorPaletteConfiguration(listOf(ScreenPoint(10f, 20f), ScreenPoint(30f, 40f))),
-            brush = BrushConfiguration(BrushTrack(ScreenPoint(50f, 60f), ScreenPoint(50f, 200f)), 0, 8),
+            brush = BrushConfiguration(BrushTrack(ScreenPoint(50f, 60f), ScreenPoint(50f, 200f))),
             calibratedAtMillis = 999L,
         )
         val entity = sample.toEntity()
