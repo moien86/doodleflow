@@ -7,3 +7,14 @@ build/
 /captures
 .externalNativeBuild
 .cxx
+
+# Server and dashboard
+node_modules/
+/server/dist/
+/server/data/
+/admin/dist/
+/admin/test-results/
+/admin/playwright-report/
+*.db
+*.db-*
+.env

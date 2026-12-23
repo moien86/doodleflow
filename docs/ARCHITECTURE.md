@@ -1,6 +1,7 @@
 # Architecture
 
-Kotlin, Jetpack Compose, Hilt, Room, coroutines. One activity. Every module is an Android library except `:app`.
+The app: Kotlin, Jetpack Compose, Hilt, Room, coroutines. One activity. Every module is an Android library except `:app`.
+The optional server and dashboard in `server/` and `admin/` are described in [SERVER.md](SERVER.md).
 
 ## Modules
 
@@ -10,8 +11,8 @@ Kotlin, Jetpack Compose, Hilt, Room, coroutines. One activity. Every module is a
 | `:core:model` | Plain data types. No Android, no logic beyond validation |
 | `:core:common` | Routes, permission helpers, exchange files (camera and share), user-facing exceptions |
 | `:core:domain` | Repository and engine interfaces, use cases, token prices, drawing speeds |
-| `:core:database` | Room: projects, tokens, calibration |
-| `:core:data` | Repository implementations, stroke files, the bundled template catalogue |
+| `:core:database` | Room: projects, tokens, calibration, usage events that wait to be sent |
+| `:core:data` | Repository implementations, stroke files, the template catalogue, the server client |
 | `:core:designsystem` | Theme, icons, shared Compose components |
 | `:engine:image` | Photo and template to strokes |
 | `:engine:drawing` | Strokes to timed gestures |
@@ -22,18 +23,33 @@ Features and engines depend only on `:core:*` abstractions, never on each other 
 
 ## From picture to strokes
 
-`DrawingSource` (photo or template) + `ProcessingConfiguration` (style, complexity, invert, size)
+`DrawingSource` (photo or template) + `ProcessingConfiguration` (style, complexity, quality, invert, size)
 → `RenderDrawingUseCase` → `ImageProcessingEngine` → `ProcessedDrawing`.
 
 A `ProcessedDrawing` is a list of polylines in **drawing space** (0..1 on both axes) plus an aspect ratio. Colour
 is an index into `InkColor`; brush size is an index from 0 to `BrushConfiguration.MAX_SIZE_INDEX`. Pixels exist only
 in `OverlayCalibration` and in what `StrokeMapper` derives from it.
 
-Photos: decode → smooth → Canny edges with thresholds taken from the picture → follow edges into chains → simplify
-→ keep the most significant chains for the chosen complexity → add hatching for the shaded styles. It is plain
-Kotlin, so it is unit-tested without a device and adds no native libraries.
+Photos go through `PhotoTracer`, which has a pipeline for each `DrawingQuality`:
 
-Templates live in `core/data/src/main/assets/templates.txt`; the format is described at the top of the file.
+| Quality | Working size | How |
+|---|---|---|
+| Max | 768 px | Smooth, Canny edges with thresholds taken from the picture, follow edges into lines, diagonal hatching |
+| Ultra | 1152 px | Edge-preserving smoothing and local contrast, edges found at two scales, tone in several layers of hatching |
+| Ultra Max | 1600 px | Lines from a flow-based difference of Gaussians, which stay connected along contours; shading that follows the form; finer lines around faces. Black ink on white only |
+
+All of them keep the most significant lines for the chosen complexity. Previews use a smaller size of the same
+pipeline. On phones that give an app less than 256 MB, Ultra Max works at the size of Ultra. It is plain Kotlin, so it is
+unit-tested without a device and adds no native libraries.
+
+Ultra Max drawings are marked `isBlackAndWhite`: they are stored without colour and exported without anti-aliasing, so
+the picture file has exactly two colours. On the screen the edges of lines are smoothed.
+
+`GenerateDrawingUseCase` reports the stages of the engine as they begin, with the lines found so far. The progress
+screen animates those; nothing on it is timed or invented. It draws everything at once when animations are off.
+
+Templates live in `core/data/src/main/assets/templates.txt`; the format is described at the top of the file. With a
+server, the app downloads the published list in the same format and keeps it for offline use.
 
 ## Tokens
 
@@ -52,7 +68,9 @@ See [ACCESSIBILITY_INTEGRATION.md](ACCESSIBILITY_INTEGRATION.md).
 
 - Room database: project metadata, token ledger and holds, last canvas placement.
 - One stroke file per creation, written atomically.
-- Shared preferences: theme, name, drawing speed.
-- Nothing is uploaded. The app does not request the internet permission.
+- Shared preferences: theme, name, drawing speed, consent to statistics.
+- Photos, drawings and names never leave the phone. Without a server address the app makes no requests at all; with
+  one, it downloads templates and, only after consent, reports statistics ([SERVER.md](SERVER.md)).
 
-The database is version 1 and has never shipped. From the first release on, every schema change needs a migration.
+The database is version 2. Every schema change needs a migration in `Migrations.kt`; the schemas are in
+`core/database/schemas`.
