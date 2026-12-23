@@ -7,6 +7,7 @@ import com.doodleflow.core.model.AppSettings
 import com.doodleflow.core.model.CanvasBounds
 import com.doodleflow.core.model.DrawingExecutionConfiguration
 import com.doodleflow.core.model.DrawingPath
+import com.doodleflow.core.model.DrawingPlacement
 import com.doodleflow.core.model.DrawingPoint
 import com.doodleflow.core.model.DrawingProgress
 import com.doodleflow.core.model.DrawingProgress.State
@@ -30,6 +31,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class OverlaySessionTest {
     private val canvas = CanvasBounds(100, 500, 900, 1300)
+    private val placement = DrawingPlacement.fitting(canvas, 1f)
     private val engine = FakeEngine()
     private val calibrations = FakeCalibrations()
     private var screen = ScreenMetrics(1080, 2400, 420)
@@ -45,7 +47,7 @@ class OverlaySessionTest {
         open(drawing)
         place()
         runCurrent()
-        start(canvas)
+        start(placement)
         advanceTimeBy(1_000)
         runCurrent()
         assertEquals(State.RUNNING, engine.progress.value.state)
@@ -59,13 +61,14 @@ class OverlaySessionTest {
         session.place()
         runCurrent()
         assertIs<OverlayStage.Placing>(session.stage.value)
-        session.start(canvas)
+        session.start(placement)
         runCurrent()
         assertEquals(false, assertIs<OverlayStage.Drawing>(session.stage.value).isStarted)
         assertNull(engine.calibration)
         advanceTimeBy(1_000)
         assertEquals(true, assertIs<OverlayStage.Drawing>(session.stage.value).isStarted)
         assertEquals(canvas, engine.calibration?.canvas)
+        assertEquals(placement, engine.placement)
         assertEquals(engine.calibration, calibrations.saved)
         engine.finish()
         runCurrent()
@@ -152,7 +155,7 @@ class OverlaySessionTest {
         assertEquals(OverlayStage.Waiting, session.stage.value)
         session.place()
         runCurrent()
-        assertNull(assertIs<OverlayStage.Placing>(session.stage.value).canvas)
+        assertNull(assertIs<OverlayStage.Placing>(session.stage.value).placement)
     }
 
     @Test
@@ -161,7 +164,31 @@ class OverlaySessionTest {
         session.place()
         runCurrent()
         assertEquals(State.STOPPED, engine.progress.value.state)
-        assertEquals(canvas, assertIs<OverlayStage.Placing>(session.stage.value).canvas)
+        assertEquals(placement, assertIs<OverlayStage.Placing>(session.stage.value).placement)
+    }
+
+    @Test
+    fun aTurnedDrawingComesBackAsItWasAndAnotherOneUpright() = runTest {
+        val session = session()
+        val turned = DrawingPlacement(540f, 1000f, 600f, 300f, 30f)
+        session.open(drawing(0 to 0))
+        session.place()
+        runCurrent()
+        session.start(turned)
+        advanceTimeBy(1_000)
+        assertEquals(turned, engine.placement)
+        val area = assertNotNull(engine.calibration).canvas
+
+        session.close()
+        session.open(drawing(0 to 0))
+        session.place()
+        runCurrent()
+        assertEquals(turned, assertIs<OverlayStage.Placing>(session.stage.value).placement)
+
+        session.open(drawing(1 to 0))
+        session.place()
+        runCurrent()
+        assertEquals(DrawingPlacement.fitting(area, 1f), assertIs<OverlayStage.Placing>(session.stage.value).placement)
     }
 
     @Test
@@ -170,7 +197,7 @@ class OverlaySessionTest {
         session.open(drawing(0 to 0))
         session.place()
         runCurrent()
-        session.start(canvas)
+        session.start(placement)
         session.close()
         advanceTimeBy(1_000)
         assertNull(engine.calibration)
@@ -183,7 +210,7 @@ class OverlaySessionTest {
         session.open(drawing(0 to 0))
         session.place()
         runCurrent()
-        session.start(CanvasBounds(0, 0, 1080, 2400))
+        session.start(DrawingPlacement(540f, 1200f, 1080f, 2400f))
         assertNotNull(assertIs<OverlayStage.Placing>(session.stage.value).message)
     }
 
@@ -193,7 +220,7 @@ class OverlaySessionTest {
         session.open(drawing(0 to 0, 2 to 1, 3 to 0))
         session.place()
         runCurrent()
-        session.captureTools(canvas)
+        session.captureTools(placement)
         val capturing = assertIs<OverlayStage.Capturing>(session.stage.value)
         assertEquals(
             listOf(
@@ -213,7 +240,7 @@ class OverlaySessionTest {
         session.captured(ScreenPoint(5f, 900f))
         session.captured(ScreenPoint(5f, 600f))
         val placing = assertIs<OverlayStage.Placing>(session.stage.value)
-        assertEquals(canvas, placing.canvas)
+        assertEquals(placement, placing.placement)
         assertEquals(black, placing.palette.locationFor(InkColor.BLACK.ordinal))
         assertEquals(black, placing.palette.locationFor(InkColor.PURPLE.ordinal))
         assertEquals(orange, placing.palette.locationFor(InkColor.ORANGE.ordinal))
@@ -226,7 +253,7 @@ class OverlaySessionTest {
         session.open(drawing(0 to 1, 0 to 1))
         session.place()
         runCurrent()
-        session.captureTools(canvas)
+        session.captureTools(placement)
         assertIs<OverlayStage.Placing>(session.stage.value)
     }
 }
@@ -240,8 +267,15 @@ internal fun drawing(vararg strokes: Pair<Int, Int>) = ProcessedDrawing(
 private class FakeEngine : DrawingExecutionEngine {
     override val progress = MutableStateFlow(DrawingProgress.IDLE)
     var calibration: OverlayCalibration? = null
+    var placement: DrawingPlacement? = null
 
-    override fun start(drawing: ProcessedDrawing, calibration: OverlayCalibration, execution: DrawingExecutionConfiguration) {
+    override fun start(
+        drawing: ProcessedDrawing,
+        placement: DrawingPlacement,
+        calibration: OverlayCalibration,
+        execution: DrawingExecutionConfiguration,
+    ) {
+        this.placement = placement
         this.calibration = calibration
         progress.value = DrawingProgress(0, drawing.pathCount, State.RUNNING)
     }

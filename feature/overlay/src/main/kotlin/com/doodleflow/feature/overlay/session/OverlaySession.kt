@@ -6,7 +6,7 @@ import com.doodleflow.core.domain.engine.DrawingExecutionEngine
 import com.doodleflow.core.domain.execution.SpeedProfiles
 import com.doodleflow.core.domain.repository.CalibrationRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
-import com.doodleflow.core.model.CanvasBounds
+import com.doodleflow.core.model.DrawingPlacement
 import com.doodleflow.core.model.DrawingProgress
 import com.doodleflow.core.model.OverlayCalibration
 import com.doodleflow.core.model.ProcessedDrawing
@@ -46,6 +46,7 @@ class OverlaySession(
 
     private var drawing: ProcessedDrawing? = null
     private var screenAtOpen: ScreenMetrics? = null
+    private var lastRun: LastRun? = null
     private var targetApp: String? = null
     private var appInFront: String? = null
     private var pausedAtMillis = 0L
@@ -79,13 +80,20 @@ class OverlaySession(
         _stage.value = Closed
     }
 
-    /** Shows the placement frame, prepared with the last calibration if it still fits this screen. */
+    /**
+     * Shows the placement frame. The same drawing begins exactly where it was last time, another one upright inside the
+     * area that was used, if the screen is still the same.
+     */
     fun place() {
         val drawing = drawing ?: return
         endRun()
         job = scope.launch {
-            val saved = calibrations.getCalibration()?.takeIf { it.isUsableOn(screen.current()) }
-            _stage.value = if (saved == null) Placing(drawing) else Placing(drawing, saved.canvas, saved.palette, saved.brush)
+            val metrics = screen.current()
+            val saved = calibrations.getCalibration()?.takeIf { it.isUsableOn(metrics) }
+            val same = lastRun?.takeIf { it.screen == metrics && it.drawing == drawing }?.placement
+            _stage.value = if (saved == null) Placing(drawing, same) else {
+                Placing(drawing, same ?: DrawingPlacement.fitting(saved.canvas, drawing.aspectRatio), saved.palette, saved.brush)
+            }
         }
     }
 
@@ -106,9 +114,9 @@ class OverlaySession(
         if (drawing != null) _stage.value = Waiting
     }
 
-    fun captureTools(canvas: CanvasBounds) {
+    fun captureTools(placement: DrawingPlacement) {
         val placing = _stage.value as? Placing ?: return
-        if (placing.tools.isNotEmpty()) _stage.value = Capturing(placing.copy(canvas = canvas, message = null), placing.tools)
+        if (placing.tools.isNotEmpty()) _stage.value = Capturing(placing.copy(placement = placement, message = null), placing.tools)
     }
 
     /** Answers the current [Capturing] question; null skips it. */
@@ -128,22 +136,24 @@ class OverlaySession(
         (_stage.value as? Capturing)?.let { _stage.value = it.placing }
     }
 
-    fun start(canvas: CanvasBounds) {
+    fun start(placement: DrawingPlacement) {
         val placing = _stage.value as? Placing ?: return
-        val placed = placing.copy(canvas = canvas, message = null)
-        val calibration = OverlayCalibration(screen.current(), canvas, placing.palette, placing.brush, now())
+        val placed = placing.copy(placement = placement, message = null)
+        val metrics = screen.current()
+        val calibration = OverlayCalibration(metrics, placement.bounds(metrics), placing.palette, placing.brush, now())
         val controls = ControlPlacement.find(calibration)
         if (controls == null) {
             _stage.value = placed.copy(message = "Leave some room above or below the drawing for the controls.")
             return
         }
+        lastRun = LastRun(placing.drawing, placement, metrics)
         _stage.value = Drawing(controls, isStarted = false)
         job = scope.launch {
             calibrations.saveCalibration(calibration)
             // Wait until the placement window is really gone; the first stroke would land on it.
             delay(WINDOW_SETTLE_MILLIS)
             try {
-                engine.start(placing.drawing, calibration, SpeedProfiles.forSpeed(settings.settings.value.drawingSpeed))
+                engine.start(placing.drawing, placement, calibration, SpeedProfiles.forSpeed(settings.settings.value.drawingSpeed))
                 _stage.value = Drawing(controls, isStarted = true)
             } catch (error: DoodleFlowException) {
                 _stage.value = placed.copy(message = error.message)
@@ -190,6 +200,8 @@ class OverlaySession(
         job = null
         engine.stop()
     }
+
+    private class LastRun(val drawing: ProcessedDrawing, val placement: DrawingPlacement, val screen: ScreenMetrics)
 
     private companion object {
         /** The notification shade comes to the front without the app underneath being announced again. */

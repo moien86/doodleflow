@@ -1,150 +1,37 @@
 package com.doodleflow.feature.overlay.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.doodleflow.core.designsystem.component.DfButton
 import com.doodleflow.core.designsystem.component.DfButtonStyle
-import com.doodleflow.core.designsystem.component.DfDrawing
 import com.doodleflow.core.designsystem.component.DfIconButton
 import com.doodleflow.core.designsystem.component.label
 import com.doodleflow.core.designsystem.theme.DfIcons
-import com.doodleflow.core.model.CanvasBounds
 import com.doodleflow.core.model.DrawingFailure
 import com.doodleflow.core.model.DrawingProgress
 import com.doodleflow.core.model.ScreenPoint
-import com.doodleflow.feature.overlay.session.OverlayStage
-import com.doodleflow.feature.overlay.session.PlacementFrame
 import com.doodleflow.feature.overlay.session.ToolTarget
-import kotlin.math.roundToInt
-
-/** Full-screen: the user drags and pinches the drawing onto the canvas. */
-@Composable
-internal fun PlacementOverlay(
-    stage: OverlayStage.Placing,
-    onCancel: () -> Unit,
-    onTools: (CanvasBounds) -> Unit,
-    onStart: (CanvasBounds) -> Unit,
-) {
-    var size by remember { mutableStateOf(IntSize.Zero) }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)).onSizeChanged { size = it }) {
-        if (size != IntSize.Zero) PlacementContent(stage, size, onCancel, onTools, onStart)
-    }
-}
-
-@Composable
-private fun PlacementContent(
-    stage: OverlayStage.Placing,
-    size: IntSize,
-    onCancel: () -> Unit,
-    onTools: (CanvasBounds) -> Unit,
-    onStart: (CanvasBounds) -> Unit,
-) {
-    var frame by remember(size) {
-        mutableStateOf(PlacementFrame.initial(stage.canvas, stage.drawing.aspectRatio, size.width, size.height))
-    }
-    val density = LocalDensity.current
-    Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTransformGestures { _, pan, zoom, _ -> frame = frame.zoomedBy(zoom).movedBy(pan.x, pan.y) }
-        },
-    ) {
-        val (width, height) = with(density) { frame.width.toDp() to frame.height.toDp() }
-        Box(Modifier.offset { IntOffset(frame.left.roundToInt(), frame.top.roundToInt()) }.size(width, height)) {
-            DfDrawing(
-                stage.drawing,
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.White.copy(alpha = 0.45f))
-                    .border(2.dp, MaterialTheme.colorScheme.primary),
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(18.dp, 18.dp)
-                    .size(36.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, drag ->
-                            change.consume()
-                            frame = frame.resizedBy(drag.x)
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(DfIcons.Move, "Resize", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
-            }
-        }
-        // Keep the panel on the side with more room.
-        val panelOnTop = frame.top + frame.height / 2 > size.height / 2f
-        Panel(
-            Modifier
-                .align(if (panelOnTop) Alignment.TopCenter else Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 52.dp)
-                .widthIn(max = 420.dp),
-        ) {
-            Text(
-                stage.message ?: "Drag the drawing onto the canvas. Pinch or pull the corner to resize it.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (stage.message == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-            )
-            if (stage.tools.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (stage.hasTools) "DoodleFlow will switch colors and brushes for you."
-                        else "Optional: show DoodleFlow where the colors and brushes are. Otherwise it uses the current one.",
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    DfButton(
-                        if (stage.hasTools) "Change" else "Set tools",
-                        { onTools(frame.toCanvas()) },
-                        style = DfButtonStyle.TEXT,
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DfButton("Cancel", onCancel, Modifier.weight(1f), DfButtonStyle.SECONDARY)
-                DfButton("Start", { onStart(frame.toCanvas()) }, Modifier.weight(1f), icon = DfIcons.Play)
-            }
-        }
-    }
-}
 
 /** Full-screen: the next tap marks a tool of the app underneath. The tap itself does not reach that app. */
 @Composable
@@ -224,7 +111,7 @@ internal fun RunControls(
 }
 
 @Composable
-private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         // Swallow touches so they do not reach the drag or tap detectors behind the panel.
         modifier.pointerInput(Unit) { detectTapGestures {} },

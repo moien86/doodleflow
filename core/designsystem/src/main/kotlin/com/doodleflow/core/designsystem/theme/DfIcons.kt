@@ -115,6 +115,18 @@ object DfIcons {
     val Move: ImageVector by icon(
         "M12 2v20 M15 19l-3 3-3-3 M19 9l 3 3-3 3 M2 12h20 M5 9l-3 3 3 3 M9 5l 3-3 3 3",
     )
+    val Rotate: ImageVector by icon(
+        "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5",
+    )
+    val Resize: ImageVector by icon(
+        "M19 13v6h-6 M5 11V5h6 M5 5l14 14",
+    )
+    val Width: ImageVector by icon(
+        "M18 8l4 4-4 4 M2 12h20 M6 8l-4 4 4 4",
+    )
+    val Height: ImageVector by icon(
+        "M12 2v20 M8 18l4 4 4-4 M8 6l4-4 4 4",
+    )
     val Warning: ImageVector by icon(
         "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3 M12 9v4 M12 17h.01",
     )

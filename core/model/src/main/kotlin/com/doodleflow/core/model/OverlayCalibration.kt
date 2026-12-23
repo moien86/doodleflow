@@ -3,6 +3,7 @@ package com.doodleflow.core.model
 /**
  * Where to draw on the target app's screen. All coordinates are physical pixels tied to [screen], captured
  * by the user in the overlay; no position is ever hard-coded for a particular app.
+ * [canvas] is the area around the last drawing; `DrawingPlacement` says how the drawing lies in it.
  * [brush] is null when the user prefers to pick the brush size by hand.
  */
 data class OverlayCalibration(

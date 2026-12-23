@@ -28,7 +28,7 @@ Features and engines depend only on `:core:*` abstractions, never on each other 
 
 A `ProcessedDrawing` is a list of polylines in **drawing space** (0..1 on both axes) plus an aspect ratio. Colour
 is an index into `InkColor`; brush size is an index from 0 to `BrushConfiguration.MAX_SIZE_INDEX`. Pixels exist only
-in `OverlayCalibration` and in what `StrokeMapper` derives from it.
+in `OverlayCalibration` and in what `DrawingPlacement` makes of a drawing: it moves, sizes, stretches and turns the points.
 
 Photos go through `PhotoTracer`, which has a pipeline for each `DrawingQuality`:
 

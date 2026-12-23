@@ -14,8 +14,8 @@ android {
         applicationId = "com.doodleflow"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         // Set with -Pdoodleflow.serverUrl=https://… or in ~/.gradle/gradle.properties. Empty: the app never goes online.
         val serverUrl = providers.gradleProperty("doodleflow.serverUrl").getOrElse("").trimEnd('/')
         require(serverUrl.isEmpty() || serverUrl.startsWith("https://")) { "doodleflow.serverUrl must start with https://" }

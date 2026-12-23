@@ -8,6 +8,7 @@ import com.doodleflow.core.domain.engine.DrawingExecutionEngine
 import com.doodleflow.core.model.DrawingExecutionConfiguration
 import com.doodleflow.core.model.DrawingFailure
 import com.doodleflow.core.model.DrawingPath
+import com.doodleflow.core.model.DrawingPlacement
 import com.doodleflow.core.model.DrawingProgress
 import com.doodleflow.core.model.DrawingProgress.State
 import com.doodleflow.core.model.GestureStroke
@@ -38,6 +39,7 @@ internal class GestureDrawingEngine(
 
     override fun start(
         drawing: ProcessedDrawing,
+        placement: DrawingPlacement,
         calibration: OverlayCalibration,
         execution: DrawingExecutionConfiguration,
     ) {
@@ -45,7 +47,7 @@ internal class GestureDrawingEngine(
         if (!dispatcher.isConnected.value) {
             throw DoodleFlowException.DrawingExecution("The DoodleFlow accessibility service is not running")
         }
-        if (!calibration.isUsableOn(screen.current())) {
+        if (!calibration.isUsableOn(screen.current()) || !placement.isInside(calibration.screen)) {
             throw DoodleFlowException.DrawingExecution("The screen changed. Place the drawing again.")
         }
         // Grouping by tool (stable, so drawing order is kept inside a group) minimises trips to the toolbar.
@@ -58,7 +60,7 @@ internal class GestureDrawingEngine(
         job = scope.launch {
             // Its last stroke may still be in flight; never let two runs share the screen.
             previous?.join()
-            val failure = run(strokes, StrokeMapper(calibration.canvas, drawing.aspectRatio, execution), execution)
+            val failure = run(strokes, StrokeMapper(placement, execution), execution)
             _progress.update {
                 when {
                     failure != null -> it.copy(state = State.FAILED, failure = failure)

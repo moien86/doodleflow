@@ -10,8 +10,8 @@ strokes. You can save it, share it, or let the app draw it stroke by stroke on t
 - **Watch it being drawn** – the progress screen shows the real steps of the work and draws the lines as they are found.
 - **Templates** – 66 bundled drawings in six categories, most of them for couples, including love notes in Persian and English, with search.
 - **My Creations** – rename, favorite, sort, search, delete, export as PNG, share.
-- **Draw on a canvas** – place the drawing over any app, optionally show it the colours and brush slider, then start,
-  pause or stop. Needs the accessibility service.
+- **Draw on a canvas** – place the drawing over any app, move, resize, rotate or stretch it with your
+  fingers, optionally show it the colours and brush slider, then start, pause or stop. Needs the accessibility service.
 - **Tokens** – 250 to start with; a drawing costs 30 to 60.
 - Light, dark and system theme.
 - **Dashboard** – usage statistics of people who agreed to share them, and template management, on your own server.

@@ -2,8 +2,8 @@ package com.doodleflow.feature.overlay.session
 
 import com.doodleflow.core.model.BrushConfiguration
 import com.doodleflow.core.model.BrushTrack
-import com.doodleflow.core.model.CanvasBounds
 import com.doodleflow.core.model.ColorPaletteConfiguration
+import com.doodleflow.core.model.DrawingPlacement
 import com.doodleflow.core.model.InkColor
 import com.doodleflow.core.model.ProcessedDrawing
 import com.doodleflow.core.model.ScreenPoint
@@ -22,8 +22,8 @@ sealed interface OverlayStage {
     /** The user positions the drawing over the canvas. */
     data class Placing(
         val drawing: ProcessedDrawing,
-        /** Last known position, or null for the default one. */
-        val canvas: CanvasBounds? = null,
+        /** Where to begin, or null for the default place. */
+        val placement: DrawingPlacement? = null,
         val palette: ColorPaletteConfiguration = ColorPaletteConfiguration(),
         val brush: BrushConfiguration? = null,
         val message: String? = null,

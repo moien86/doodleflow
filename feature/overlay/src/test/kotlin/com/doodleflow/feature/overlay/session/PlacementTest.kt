@@ -43,27 +43,4 @@ class PlacementTest {
         val found = assertNotNull(ControlPlacement.find(OverlayCalibration(screen, canvas, ColorPaletteConfiguration(emptyList()), slider, 0)))
         assertTrue(found.yPx > y || found.yPx + ControlPlacement.HEIGHT_DP * 420 / 160f < y)
     }
-
-    @Test
-    fun frameStaysOnScreenAndInProportion() {
-        var frame = PlacementFrame.initial(null, 0.5f, 1080, 2400)
-        frame = frame.movedBy(-5_000f, 5_000f)
-        assertEquals(0f, frame.left)
-        assertEquals(2400f, frame.top + frame.height, 0.5f)
-        frame = frame.zoomedBy(100f)
-        assertEquals(1080f, frame.width)
-        assertEquals(CanvasBounds(0, 240, 1080, 2400), frame.toCanvas())
-        frame = frame.zoomedBy(0.0001f)
-        assertEquals(216f, frame.width)
-        assertEquals(frame.width * 2, frame.height)
-    }
-
-    @Test
-    fun cornerResizeKeepsTheOppositeCorner() {
-        val frame = PlacementFrame.initial(CanvasBounds(500, 500, 900, 900), 1f, 1080, 2400)
-        val grown = frame.resizedBy(10_000f)
-        assertEquals(500f, grown.left)
-        assertEquals(500f, grown.top)
-        assertEquals(580f, grown.width)
-    }
 }

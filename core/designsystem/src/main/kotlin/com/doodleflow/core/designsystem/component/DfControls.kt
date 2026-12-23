@@ -103,13 +103,19 @@ fun DfIconButton(
 
 /** Single-choice filter pill. */
 @Composable
-fun DfChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun DfChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    role: Role = Role.RadioButton,
+) {
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .clip(CircleShape)
             .background(if (selected) scheme.primary else scheme.surfaceContainerHigh)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = role, onClick = onClick)
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,

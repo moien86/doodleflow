@@ -19,6 +19,8 @@ Overlay windows use `TYPE_ACCESSIBILITY_OVERLAY`, so "display over other apps" i
 |---|---|
 | `OverlaySession` | State of one trip: waiting (bubble) ⇄ menu → placing → (capturing tools) → drawing. No Android types, unit-tested |
 | `DoodleFlowAccessibilityService` | Connects the platform to the session |
+| `PlacementFrame` | The drawing while fingers move, resize, turn and stretch it; keeps it on the screen |
+| `DrawingPlacement` (`:core:model`) | Where the drawing goes: centre, width, height, rotation. Turns drawing space into screen pixels |
 | `OverlayWindows` | Shows the window that belongs to the session's stage |
 | `AccessibilityGestureDispatcher` | One stroke at a time through `dispatchGesture` |
 | `GestureDrawingEngine` (`:engine:drawing`) | Order, timing, pause, resume, stop |
@@ -30,6 +32,8 @@ Overlay windows use `TYPE_ACCESSIBILITY_OVERLAY`, so "display over other apps" i
 - A finger on the screen cancels the gesture in flight. The engine pauses and redraws that stroke after resuming.
   Touching the pause button does this too, so a click right after such a pause must not resume.
 - The run pauses when another app comes to the front. Resuming accepts the app that is in front.
+- The preview and the run both get their positions from `DrawingPlacement.toScreen`. Never scale or turn either of them
+  in another way, or the strokes will not land where the user saw them. `CanvasRunTest` compares the two.
 - Coordinates are physical pixels of the full display. Any rotation or display change invalidates them.
 - No position is hard-coded for a particular app. The user marks the canvas, colours and brush slider.
 
