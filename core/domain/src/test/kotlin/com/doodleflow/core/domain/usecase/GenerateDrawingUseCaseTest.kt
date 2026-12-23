@@ -1,7 +1,7 @@
 package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
-import com.doodleflow.core.domain.pricing.TokenPolicy
+import com.doodleflow.core.domain.access.Premium
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.model.DrawingComplexity
 import com.doodleflow.core.model.ProcessingConfiguration
@@ -27,7 +27,7 @@ class GenerateDrawingUseCaseTest {
     private val cost = TokenPricing.costFor(DrawingComplexity.MEDIUM)
     private val photo = DrawingSource.Image("content://photo")
 
-    private class Fixture(welcome: Int = 100, failOnSave: Boolean = false, unlimited: Boolean = false) {
+    private class Fixture(welcome: Int = 100, failOnSave: Boolean = false, access: Premium = Premium()) {
         val engine = FakeImageEngine()
         val drawings = FakeDrawingRepository(failOnSave)
         val tokens = FakeTokenRepository(welcome)
@@ -35,7 +35,7 @@ class GenerateDrawingUseCaseTest {
         val usage = FakeUsage()
         val outcomes get() = usage.events.map { (it as UsageEvent.Generation).outcome }
         val generate = GenerateDrawingUseCase(
-            RenderDrawingUseCase(engine), drawings, tokens, startup, TokenPolicy(unlimited), usage, newId = { "id-1" }, now = { 1_000L },
+            RenderDrawingUseCase(engine), drawings, tokens, startup, FakePremium(access), usage, newId = { "id-1" }, now = { 1_000L },
         )
     }
 
@@ -74,11 +74,30 @@ class GenerateDrawingUseCaseTest {
     }
 
     @Test
-    fun anUnlimitedBuildNeverRunsOutOrSpends() = runTest {
-        val f = Fixture(welcome = 10, unlimited = true).apply { startup.run() }
+    fun aSubscriberNeverRunsOutOrSpends() = runTest {
+        val f = Fixture(welcome = 10, access = Premium(isSold = true, isActive = true)).apply { startup.run() }
         assertIs<GenerationState.Done>(f.generate(photo, medium, "Us").toList().last())
         assertEquals(0, (f.usage.events.single() as UsageEvent.Generation).tokens)
         assertEquals(TokenBalance(10), f.tokens.balance.value)
+    }
+
+    @Test
+    fun whatIsForSubscribersIsNotGeneratedForOthers() = runTest {
+        val f = Fixture(access = Premium(isSold = true)).apply { startup.run() }
+        val ultra = medium.copy(quality = DrawingQuality.ULTRA)
+        val template = DrawingSource.Template(sampleTemplate().copy(isPremium = true))
+        assertEquals(GenerationState.NeedsPremium, f.generate(photo, ultra, "Us").toList().last())
+        assertEquals(GenerationState.NeedsPremium, f.generate(template, medium, "Us").toList().last())
+        assertTrue(f.tokens.holds.isEmpty() && f.drawings.saved.value.isEmpty())
+        // A free template stays free, whatever quality was chosen for photos.
+        assertIs<GenerationState.Done>(f.generate(DrawingSource.Template(sampleTemplate()), ultra, "Us").toList().last())
+    }
+
+    @Test
+    fun nothingIsLockedWhereNothingIsSold() = runTest {
+        val f = Fixture().apply { startup.run() }
+        assertIs<GenerationState.Done>(f.generate(photo, medium.copy(quality = DrawingQuality.ULTRA_MAX), "Us").toList().last())
+        assertEquals(TokenBalance(100 - cost), f.tokens.balance.value)
     }
 
     @Test

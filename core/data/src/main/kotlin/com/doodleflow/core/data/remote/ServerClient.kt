@@ -1,10 +1,12 @@
 package com.doodleflow.core.data.remote
 
 import com.doodleflow.core.domain.access.ServerConfig
+import com.doodleflow.core.domain.engine.StorePurchase
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
+import org.json.JSONObject
 
 /** Identifies this installation to the server. Random, and unrelated to the phone or its owner. */
 data class Installation(val id: String, val secret: String)
@@ -28,10 +30,18 @@ class ServerClient @Inject constructor(private val config: ServerConfig) {
     /** Sends [report] (JSON). The server ignores events it already has, so a repeated report does no harm. */
     fun report(installation: Installation, report: String) = request("POST", "/v1/usage") { connection ->
         connection.authorize(installation)
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
-        connection.outputStream.use { it.write(report.encodeToByteArray()) }
+        connection.send(report)
         connection.expectSuccess()
+    }
+
+    /** False when the server knows that nothing was paid. Says nothing about who asks. */
+    fun checkPurchase(purchase: StorePurchase): Boolean = request("POST", "/v1/purchases") { connection ->
+        connection.send(JSONObject().put("receipt", purchase.receipt).put("signature", purchase.signature).toString())
+        when (val status = connection.responseCode) {
+            HttpURLConnection.HTTP_NO_CONTENT -> true
+            HttpURLConnection.HTTP_PAYMENT_REQUIRED -> false
+            else -> throw IOException("purchases: HTTP $status")
+        }
     }
 
     /** Deletes the installation and everything it ever sent. */
@@ -42,6 +52,12 @@ class ServerClient @Inject constructor(private val config: ServerConfig) {
 
     private fun HttpURLConnection.authorize(installation: Installation) =
         setRequestProperty("Authorization", "Bearer ${installation.id}.${installation.secret}")
+
+    private fun HttpURLConnection.send(json: String) {
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json")
+        outputStream.use { it.write(json.encodeToByteArray()) }
+    }
 
     private fun HttpURLConnection.expectSuccess() {
         val status = responseCode

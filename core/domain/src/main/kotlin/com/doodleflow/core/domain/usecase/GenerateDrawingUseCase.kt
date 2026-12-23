@@ -2,9 +2,9 @@ package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
 import com.doodleflow.core.domain.engine.TraceStage
-import com.doodleflow.core.domain.pricing.TokenPolicy
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.domain.repository.DrawingRepository
+import com.doodleflow.core.domain.repository.PremiumRepository
 import com.doodleflow.core.domain.repository.TokenRepository
 import com.doodleflow.core.domain.repository.UsageRepository
 import com.doodleflow.core.model.DrawingProject
@@ -29,6 +29,8 @@ sealed interface GenerationState {
     /** [sketch] holds the strokes found so far, null while there are none. */
     data class Working(val stage: GenerationStage, val sketch: ProcessedDrawing? = null) : GenerationState
     data class Done(val projectId: String, val drawing: ProcessedDrawing) : GenerationState
+    /** The template or quality level is only for people with Premium. */
+    data object NeedsPremium : GenerationState
     data class NotEnoughTokens(val required: Int, val available: Int) : GenerationState
     data class Failed(val message: String) : GenerationState
 }
@@ -39,14 +41,14 @@ sealed interface GenerationState {
  * Tokens are held first and only spent once the drawing is saved. If rendering fails, or the collector goes
  * away, the hold is returned. If the process dies between saving and spending, [AppStartup] returns the hold on
  * the next launch: the user keeps both the drawing and the tokens, never the other way round.
- * An unlimited [TokenPolicy] never touches the ledger.
+ * With Premium nothing touches the ledger.
  */
 class GenerateDrawingUseCase(
     private val render: RenderDrawingUseCase,
     private val drawings: DrawingRepository,
     private val tokens: TokenRepository,
     private val startup: AppStartup,
-    private val policy: TokenPolicy,
+    private val premium: PremiumRepository,
     private val usage: UsageRepository,
     private val newId: () -> String,
     private val now: () -> Long,
@@ -57,9 +59,9 @@ class GenerateDrawingUseCase(
         drawings: DrawingRepository,
         tokens: TokenRepository,
         startup: AppStartup,
-        policy: TokenPolicy,
+        premium: PremiumRepository,
         usage: UsageRepository,
-    ) : this(render, drawings, tokens, startup, policy, usage, { UUID.randomUUID().toString() }, System::currentTimeMillis)
+    ) : this(render, drawings, tokens, startup, premium, usage, { UUID.randomUUID().toString() }, System::currentTimeMillis)
 
     operator fun invoke(
         source: DrawingSource,
@@ -68,6 +70,11 @@ class GenerateDrawingUseCase(
     ): Flow<GenerationState> = channelFlow {
         send(GenerationState.Working(source.firstStage))
         startup.awaitReady()
+        val access = premium.premium.value
+        if (!access.opens(source, configuration.quality)) {
+            send(GenerationState.NeedsPremium)
+            return@channelFlow
+        }
         val startedAt = now()
         suspend fun report(outcome: GenerationOutcome, tokens: Int = 0, strokes: Int = 0) = usage.record(
             UsageEvent.Generation(
@@ -85,7 +92,7 @@ class GenerateDrawingUseCase(
 
         val projectId = newId()
         val cost = TokenPricing.costFor(configuration.complexity)
-        val reservation = if (policy.isUnlimited) null else when (
+        val reservation = if (access.isActive) null else when (
             val outcome = tokens.reserveTokens(cost, "generate:$projectId")
         ) {
             is ReservationOutcome.Reserved -> outcome.reservation

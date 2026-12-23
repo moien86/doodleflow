@@ -1,5 +1,6 @@
 package com.doodleflow.feature.creations
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,6 +115,7 @@ fun CreationsScreen(state: CreationsUiState, actions: CreationsActions) {
     }
 }
 
+@SuppressLint("ProduceStateDoesNotAssignValue") // Lint does not recognise the assignment below.
 @Composable
 private fun CreationCard(project: DrawingProject, actions: CreationsActions) {
     val drawing by produceState<ProcessedDrawing?>(null, project.id) { value = actions.loadDrawing(project.id) }

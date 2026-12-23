@@ -16,6 +16,7 @@ The optional server and dashboard in `server/` and `admin/` are described in [SE
 | `:core:designsystem` | Theme, icons, shared Compose components |
 | `:engine:image` | Photo and template to strokes |
 | `:engine:drawing` | Strokes to timed gestures |
+| `:engine:billing` | Payments in Myket |
 | `:feature:*` | Screens and view models: home, library (Explore), editor (import, editor, progress), creations, settings, overlay |
 
 Features and engines depend only on `:core:*` abstractions, never on each other or on `:core:data`.
@@ -57,8 +58,20 @@ server, the app downloads the published list in the same format and keeps it for
 - Previews are free. *Generate Drawing* costs tokens; saving, sharing and drawing a creation on a canvas are free.
 - Spending has two phases: hold → save the drawing → commit. Failure or cancellation returns the hold. Holds left by a
   killed process are returned by `AppStartup` on the next launch, before anything can be spent.
-- The balance is the sum of an append-only ledger. It is stored on the device and is not tamper-proof: selling tokens
-  needs Play Billing and a server that owns the balance.
+- The balance is the sum of an append-only ledger. It is stored on the device and is not tamper-proof, so
+  tokens are not sold.
+
+## Premium
+
+- `Premium` in `:core:domain` is the only place that decides what is locked. Nothing is locked in builds that do not sell it.
+- `PremiumPlan` has the products. A plan is a single payment with an end, because Myket has no subscriptions.
+- `MyketStore` speaks the in-app billing protocol (version 3) over AIDL and accepts only what Myket signed.
+  `PaymentActivity` is invisible and receives the answer of the payment page.
+- The end is the time of purchase plus the days of the plan. The purchase stays in Myket unconsumed until the same plan
+  is bought again; this is what brings Premium back on another phone.
+- `PremiumRepositoryImpl` asks Myket whenever the app comes to the front, then the server if there is one. Only a clear
+  "no" from the server ends Premium; without an answer the last known end counts.
+- `scripts/test_premium.sh` runs the release app against a stand-in for Myket: locked, bought, open.
 
 ## Drawing on another app's canvas
 

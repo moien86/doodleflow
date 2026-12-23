@@ -74,9 +74,22 @@ private fun EditorRoute(
             onInvert = viewModel::setInvert,
             onSpeed = viewModel::selectSpeed,
             onGenerate = viewModel::generate,
+            onPremium = { onNavigate(DoodleFlowRoutes.PREMIUM) },
         )
     }
     when (generation) {
+        GenerationState.NeedsPremium -> AlertDialog(
+            onDismissRequest = viewModel::dismissGeneration,
+            title = { Text("Only with Premium") },
+            text = { Text("This template or quality level is part of Premium.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.dismissGeneration()
+                    onNavigate(DoodleFlowRoutes.PREMIUM)
+                }) { Text("View Premium") }
+            },
+            dismissButton = { TextButton(viewModel::dismissGeneration) { Text("Cancel") } },
+        )
         is GenerationState.NotEnoughTokens -> AlertDialog(
             onDismissRequest = viewModel::dismissGeneration,
             title = { Text("Not enough tokens") },
@@ -87,8 +100,8 @@ private fun EditorRoute(
             dismissButton = {
                 TextButton(onClick = {
                     viewModel.dismissGeneration()
-                    onNavigate(DoodleFlowRoutes.TOKENS)
-                }) { Text("View tokens") }
+                    onNavigate(if (state.premium.isSold) DoodleFlowRoutes.PREMIUM else DoodleFlowRoutes.TOKENS)
+                }) { Text(if (state.premium.isSold) "Draw without limits" else "View tokens") }
             },
         )
         is GenerationState.Failed -> AlertDialog(

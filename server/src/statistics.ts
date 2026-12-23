@@ -34,6 +34,12 @@ export interface DrawingFilter {
 export const PAGE_SIZE = 25
 type Row = Record<string, string | number | null>
 
+/** Midnight at the beginning of the first day. */
+export function startOf({ days, offset }: Range, now: number): number {
+  const localMidnight = Math.floor((now + offset * 60_000) / DAY) * DAY - offset * 60_000
+  return localMidnight - (days - 1) * DAY
+}
+
 /** Everything the dashboard shows, computed from the reported events on every request. */
 export class Statistics {
   constructor(
@@ -44,10 +50,7 @@ export class Statistics {
   private all = (sql: string, ...values: (string | number)[]) => this.db.prepare(sql).all(...values) as Row[]
   private one = (sql: string, ...values: (string | number)[]) => this.db.prepare(sql).get(...values) as Row
 
-  private start({ days, offset }: Range): number {
-    const localMidnight = Math.floor((this.now() + offset * 60_000) / DAY) * DAY - offset * 60_000
-    return localMidnight - (days - 1) * DAY
-  }
+  private start = (range: Range) => startOf(range, this.now())
 
   overview(range: Range) {
     const from = this.start(range)

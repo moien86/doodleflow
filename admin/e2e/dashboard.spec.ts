@@ -71,6 +71,16 @@ test('the overview agrees with what the phones reported', async ({ page }) => {
   await expect(page.locator('.tile').filter({ has: page.getByRole('heading', { name: 'Drawings', exact: true }) }).locator('.value')).toHaveText(String(drawings))
   await page.getByLabel('Period').selectOption('Last 7 days')
   await expect(page).toHaveURL(/days=7/)
+
+  // Purchases of Premium. In this test because every sign-in counts towards the limit.
+  await page.getByRole('link', { name: 'Premium' }).click()
+  await expect(page.locator('.tile', { hasText: 'Active now' }).locator('.value')).toHaveText('1')
+  await expect(page.locator('.tile', { hasText: 'Income in Toman' }).locator('.value')).toHaveText('99K')
+  const row = page.locator('tbody tr')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('30 days')
+  await expect(row).toContainText('Active')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/premium.png` })
 })
 
 test('users can be found, inspected and deleted', async ({ page }) => {
@@ -154,7 +164,7 @@ for (const [name, options] of Object.entries({
     test.use(options)
     test('no page is wider than the screen', async ({ page }) => {
       await signIn(page)
-      for (const path of ['/', '/users', `/users/${phones[3]!.id}`, '/drawings', '/templates', '/account']) {
+      for (const path of ['/', '/users', `/users/${phones[3]!.id}`, '/drawings', '/templates', '/premium', '/account']) {
         await page.goto(path)
         await page.waitForLoadState('networkidle')
         const [content, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])

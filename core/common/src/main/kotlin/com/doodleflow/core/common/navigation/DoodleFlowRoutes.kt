@@ -8,6 +8,7 @@ object DoodleFlowRoutes {
     const val SETTINGS = "settings"
     const val IMPORT = "import"
     const val TOKENS = "tokens"
+    const val PREMIUM = "premium"
     const val PERMISSIONS = "permissions"
 
     const val ARG_CATEGORY = "category"

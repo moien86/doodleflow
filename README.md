@@ -13,10 +13,12 @@ strokes. You can save it, share it, or let the app draw it stroke by stroke on t
 - **Draw on a canvas** – place the drawing over any app, move, resize, rotate or stretch it with your
   fingers, optionally show it the colours and brush slider, then start, pause or stop. Needs the accessibility service.
 - **Tokens** – 250 to start with; a drawing costs 30 to 60.
+- **Premium** – unlimited drawings, the two higher quality levels and all templates for 30 or 365 days, sold in Myket.
+  Only in release builds that were given a Myket key; otherwise nothing is locked.
 - Light, dark and system theme.
 - **Dashboard** – usage statistics of people who agreed to share them, and template management, on your own server.
 
-Not there yet: buying tokens (needs Play Billing and a server that owns the balance) and online accounts.
+Not there yet: online accounts, and selling in other stores.
 
 ## Build
 
@@ -24,7 +26,8 @@ Needs JDK 17 or newer and the Android SDK with platform 35.
 
 ```
 ./gradlew assembleDebug
-./gradlew testDebugUnitTest
+./gradlew testDebugUnitTest lintDebug
+scripts/test_premium.sh
 python3 scripts/verify_module_dependencies.py
 ```
 
@@ -35,6 +38,7 @@ The app never goes online unless it is built with the address of a server: `-Pdo
 - [Architecture](docs/ARCHITECTURE.md)
 - [Server and dashboard](docs/SERVER.md): what is collected, the protocol, security
 - [Putting the dashboard on a VPS](docs/DEPLOYMENT.md)
+- [Selling Premium in Myket](docs/SELLING.md), step by step
 - [Drawing on another app's canvas](docs/ACCESSIBILITY_INTEGRATION.md), including what to settle before publishing
 
 Third-party assets: [Lucide icons](docs/licenses/Lucide-ISC.txt) (ISC), [Inter](docs/licenses/Inter-OFL.txt) (SIL OFL),

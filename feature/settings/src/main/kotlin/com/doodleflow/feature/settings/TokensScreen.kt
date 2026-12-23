@@ -15,15 +15,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.doodleflow.core.designsystem.component.DfButton
 import com.doodleflow.core.designsystem.component.DfCard
 import com.doodleflow.core.designsystem.component.DfDetailBars
 import com.doodleflow.core.designsystem.component.DfScreen
 import com.doodleflow.core.designsystem.component.DfSectionHeader
 import com.doodleflow.core.designsystem.component.DfTokenAmount
 import com.doodleflow.core.designsystem.component.DfTokenBalance
-import com.doodleflow.core.designsystem.component.LocalUnlimitedTokens
 import com.doodleflow.core.designsystem.component.DfTopBar
 import com.doodleflow.core.designsystem.component.label
+import com.doodleflow.core.designsystem.theme.DfIcons
+import com.doodleflow.core.domain.access.Premium
 import com.doodleflow.core.domain.pricing.TokenPricing
 import com.doodleflow.core.model.DrawingComplexity
 import com.doodleflow.core.model.TokenTransaction
@@ -32,7 +34,13 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun TokensScreen(balance: Int?, transactions: List<TokenTransaction>?, onBack: () -> Unit) {
+fun TokensScreen(
+    balance: Int?,
+    transactions: List<TokenTransaction>?,
+    premium: Premium,
+    onPremium: () -> Unit,
+    onBack: () -> Unit,
+) {
     DfScreen {
         DfTopBar("Tokens", onBack = onBack)
         LazyColumn(
@@ -47,11 +55,17 @@ fun TokensScreen(balance: Int?, transactions: List<TokenTransaction>?, onBack: (
                             DfTokenBalance(balance, large = true)
                         }
                         Text(
-                            if (LocalUnlimitedTokens.current) "Unlimited. Draw as much as you like."
-                            else "Token packs are not available in this version yet.",
+                            when {
+                                premium.isActive -> "Unlimited. Draw as much as you like."
+                                premium.isSold -> "With Premium you draw without tokens."
+                                else -> "Token packs are not available in this version yet."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (premium.isSold && !premium.isActive) {
+                            DfButton("Go Premium", onPremium, Modifier.fillMaxWidth(), icon = DfIcons.Sparkles)
+                        }
                     }
                 }
             }

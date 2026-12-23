@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.doodleflow.core.designsystem.component.DfButton
+import com.doodleflow.core.designsystem.component.DfButtonStyle
 import com.doodleflow.core.designsystem.component.DfCard
 import com.doodleflow.core.designsystem.component.DfConfirmDialog
 import com.doodleflow.core.designsystem.component.DfNameDialog
@@ -57,6 +58,7 @@ fun SettingsScreen(
     onDeleteAll: () -> Unit,
     onNotifications: () -> Unit,
     onPermissions: () -> Unit,
+    onPremium: () -> Unit,
     onTokens: () -> Unit,
 ) {
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
@@ -95,7 +97,17 @@ fun SettingsScreen(
                         Text("Token Balance", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         DfTokenBalance(state.balance, large = true)
                     }
-                    DfButton("View Tokens", onTokens, Modifier.fillMaxWidth())
+                    if (state.premium.isSold) {
+                        DfButton(
+                            if (state.premium.isActive) "Your Premium" else "Go Premium",
+                            onPremium,
+                            Modifier.fillMaxWidth(),
+                            icon = DfIcons.Sparkles,
+                        )
+                        DfButton("View Tokens", onTokens, Modifier.fillMaxWidth(), style = DfButtonStyle.SECONDARY)
+                    } else {
+                        DfButton("View Tokens", onTokens, Modifier.fillMaxWidth())
+                    }
                 }
             }
         }

@@ -23,6 +23,10 @@ export interface Generation {
 export interface QualityUse {
   name: string; attempts: number; count: number; failures: number; averageMillis: number | null; averageStrokes: number | null; tokens: number
 }
+export interface Sales { sales: number; income: number }
+export interface PremiumOverview extends Page<{
+  id: string; productId: string; purchasedAt: number; endsAt: number; price: number | null; lastSeenAt: number; isRefunded: boolean
+}> { isConfigured: boolean; active: number; withoutPrice: number; current: Sales; previous: Sales }
 export interface TemplateContent {
   name: string; category: string; complexity: string; isPremium: boolean; aspectRatio: number; strokes: string; isPublished: boolean
 }

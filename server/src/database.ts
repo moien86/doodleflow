@@ -66,6 +66,21 @@ const MIGRATIONS = [
     expires_at INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  CREATE TABLE purchases (
+    token         TEXT PRIMARY KEY,
+    product_id    TEXT NOT NULL,
+    purchased_at  INTEGER NOT NULL,
+    ends_at       INTEGER NOT NULL,
+    price         INTEGER,            -- in Toman when it was reported; null when the server did not know it
+    first_seen_at INTEGER NOT NULL,
+    last_seen_at  INTEGER NOT NULL,
+    is_refunded   INTEGER NOT NULL DEFAULT 0,
+    checked_at    INTEGER             -- when Myket last confirmed it
+  ) STRICT;
+  CREATE INDEX purchases_purchased ON purchases (purchased_at);
+  CREATE INDEX purchases_ends ON purchases (ends_at);
+  `,
 ]
 
 export function openDatabase(path: string): Database {

@@ -19,6 +19,7 @@ ALLOWED = {
     ":core:designsystem": {":core:model"},
     ":engine:image": {":core:domain", ":core:model", ":core:common"},
     ":engine:drawing": {":core:domain", ":core:model", ":core:common"},
+    ":engine:billing": {":core:domain", ":core:model", ":core:common"},
 }
 # Features depend on abstractions only. They must never depend on :core:data or an :engine:*.
 for f in ("home", "library", "editor", "creations", "settings", "overlay"):

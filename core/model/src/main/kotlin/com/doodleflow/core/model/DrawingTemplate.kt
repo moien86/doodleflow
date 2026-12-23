@@ -1,6 +1,6 @@
 package com.doodleflow.core.model
 
-/** A bundled artwork. [isPremium] is a label only; the price always comes from `TokenPricing`. */
+/** A bundled artwork. [isPremium] ones are locked without Premium in builds that sell it. */
 data class DrawingTemplate(
     val id: String,
     val name: String,

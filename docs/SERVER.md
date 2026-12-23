@@ -46,6 +46,10 @@ these events with their time:
 Never the photo, the drawing, a name, or an identifier of the phone. The server does not store IP addresses; it uses
 them in memory to limit the number of requests. The log of a web server in front of it is up to that web server.
 
+Apart from that, an app that sells Premium sends the receipt of a purchase to the server to have it checked, whether or
+not statistics are shared. It has the product, the time and Myket's number of the purchase, and is not linked to an
+installation or its statistics.
+
 A "user" in the dashboard is therefore an installation. Installing the app again makes a new one.
 
 ## Requests of the app
@@ -54,6 +58,7 @@ A "user" in the dashboard is therefore an installation. Installing the app again
 |---|---|
 | `POST /v1/usage` | Report. `Authorization: Bearer <installation id>.<secret>`; both are random UUIDs made by the app. The first report registers the pair. Events with a known ID are ignored, so repeating a report is safe. |
 | `DELETE /v1/usage` | Delete the installation and all its events. Same header. |
+| `POST /v1/purchases` | `{receipt, signature}` as they came from Myket. 204: Premium runs. 402: it ended, was refunded, or is not genuine. 503: the server has no key. |
 | `GET /v1/templates` | The published templates in the format of `templates.txt`, with an `ETag`. |
 | `GET /v1/health` | For monitoring. |
 
@@ -73,6 +78,7 @@ The schema of a report is `reportSchema` in `server/src/usage.ts`.
 What it cannot do: anybody can take the app apart and send invented statistics, as with every app that has no user
 accounts. Request limits keep that small, and an admin can delete such an installation, but do not base payments on
 these numbers. The token balance belongs to the phone and is only reported here.
+The *Premium* page is different: a purchase is only listed with a valid signature of Myket.
 
 ## Database
 

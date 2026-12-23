@@ -11,6 +11,7 @@ const app = await buildApp({
   publicOrigin: config.publicOrigin,
   dashboard: config.dashboard,
   trustedProxies: config.trustedProxies,
+  store: config.store,
   logger: true,
 })
 

@@ -14,12 +14,16 @@ android {
         applicationId = "com.doodleflow"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
         // Set with -Pdoodleflow.serverUrl=https://… or in ~/.gradle/gradle.properties. Empty: the app never goes online.
         val serverUrl = providers.gradleProperty("doodleflow.serverUrl").getOrElse("").trimEnd('/')
         require(serverUrl.isEmpty() || serverUrl.startsWith("https://")) { "doodleflow.serverUrl must start with https://" }
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
+        // The app's public key from Myket's developer panel. Empty: Premium is not sold, and nothing is locked.
+        val myketKey = providers.gradleProperty("doodleflow.myketPublicKey").getOrElse("")
+        require(myketKey.matches(Regex("[A-Za-z0-9+/=]*"))) { "doodleflow.myketPublicKey must be the key alone, in one line" }
+        buildConfigField("String", "MYKET_PUBLIC_KEY", "\"$myketKey\"")
     }
 
     buildTypes {
@@ -64,6 +68,7 @@ dependencies {
     implementation(project(":feature:settings"))
     implementation(project(":engine:image"))
     implementation(project(":engine:drawing"))
+    implementation(project(":engine:billing"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

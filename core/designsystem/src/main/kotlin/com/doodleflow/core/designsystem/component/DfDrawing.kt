@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -161,16 +163,19 @@ fun DfTemplateCard(
                 }
             }
             if (template.isPremium) {
-                Text(
-                    "Premium",
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .background(Color(0xFFFFC928), RoundedCornerShape(topEnd = 16.dp, bottomStart = 12.dp))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF2B1D00),
-                )
+                DfPremiumBadge(Modifier.align(Alignment.TopEnd), RoundedCornerShape(topEnd = 16.dp, bottomStart = 12.dp))
             }
         }
     }
+}
+
+/** Marks what subscribers get. */
+@Composable
+fun DfPremiumBadge(modifier: Modifier = Modifier, shape: Shape = CircleShape) {
+    Text(
+        "Premium",
+        modifier.background(Color(0xFFFFC928), shape).padding(horizontal = 10.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = Color(0xFF2B1D00),
+    )
 }

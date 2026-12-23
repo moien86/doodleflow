@@ -8,6 +8,7 @@ import { ApiError } from './api'
 import { Account } from './pages/Account'
 import { Drawings } from './pages/Drawings'
 import { Overview } from './pages/Overview'
+import { Premium } from './pages/Premium'
 import { Templates } from './pages/Templates'
 import { User, Users } from './pages/Users'
 import { SignedIn, useAccount } from './session'
@@ -35,6 +36,7 @@ function Shell() {
           <NavLink to="/users">Users</NavLink>
           <NavLink to="/drawings">Drawings</NavLink>
           <NavLink to="/templates">Templates</NavLink>
+          <NavLink to="/premium">Premium</NavLink>
           <NavLink to="/account">Account</NavLink>
         </nav>
         <p className="who"><span className="muted">{username}</span> <button className="link" onClick={signOut}>Sign out</button></p>
@@ -46,6 +48,7 @@ function Shell() {
           <Route path="/users/:id" element={<User />} />
           <Route path="/drawings" element={<Drawings />} />
           <Route path="/templates" element={<Templates />} />
+          <Route path="/premium" element={<Premium />} />
           <Route path="/account" element={<Account />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -44,6 +44,7 @@ import com.doodleflow.core.designsystem.component.DfChip
 import com.doodleflow.core.designsystem.component.DfDetailBars
 import com.doodleflow.core.designsystem.component.DfDrawing
 import com.doodleflow.core.designsystem.component.DfPaper
+import com.doodleflow.core.designsystem.component.DfPremiumBadge
 import com.doodleflow.core.designsystem.component.DfTokenAmount
 import com.doodleflow.core.designsystem.component.DfTopBar
 import com.doodleflow.core.designsystem.component.label
@@ -72,6 +73,7 @@ fun EditorScreen(
     onInvert: (Boolean) -> Unit,
     onSpeed: (DrawingSpeed) -> Unit,
     onGenerate: () -> Unit,
+    onPremium: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(EditorTab.STYLE) }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
@@ -93,20 +95,23 @@ fun EditorScreen(
                             EditorTab.SETTINGS -> SettingsTab(state, onInvert, onSpeed)
                         }
                     }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Estimated Cost", style = MaterialTheme.typography.titleSmall)
-                        DfTokenAmount(state.cost)
+                    // Tokens cannot buy what is locked.
+                    if (!state.isLocked) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Estimated Cost", style = MaterialTheme.typography.titleSmall)
+                            DfTokenAmount(state.cost)
+                        }
                     }
                     DfButton(
-                        "Generate Drawing",
-                        onGenerate,
+                        if (state.isLocked) "Unlock with Premium" else "Generate Drawing",
+                        if (state.isLocked) onPremium else onGenerate,
                         Modifier.fillMaxWidth().padding(top = 12.dp),
                         icon = DfIcons.Sparkles,
                         enabled = state.canGenerate,
@@ -224,6 +229,7 @@ private fun QualityTab(state: EditorUiState, onQuality: (DrawingQuality) -> Unit
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (!state.premium.opens(quality)) DfPremiumBadge()
                 DfDetailBars(quality.ordinal + 2)
             }
         }

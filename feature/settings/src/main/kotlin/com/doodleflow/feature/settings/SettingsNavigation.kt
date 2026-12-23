@@ -30,6 +30,7 @@ fun NavGraphBuilder.settingsScreens(onNavigate: (String) -> Unit, onBack: () -> 
             onDeleteAll = viewModel::deleteAllDrawings,
             onNotifications = rememberNotificationAccess().request,
             onPermissions = { onNavigate(DoodleFlowRoutes.PERMISSIONS) },
+            onPremium = { onNavigate(DoodleFlowRoutes.PREMIUM) },
             onTokens = { onNavigate(DoodleFlowRoutes.TOKENS) },
         )
     }
@@ -37,7 +38,12 @@ fun NavGraphBuilder.settingsScreens(onNavigate: (String) -> Unit, onBack: () -> 
         val viewModel: SettingsViewModel = hiltViewModel()
         val state by viewModel.state.collectAsStateWithLifecycle()
         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
-        TokensScreen(state.balance, transactions, onBack)
+        TokensScreen(state.balance, transactions, state.premium, onPremium = { onNavigate(DoodleFlowRoutes.PREMIUM) }, onBack = onBack)
+    }
+    composable(DoodleFlowRoutes.PREMIUM) {
+        val viewModel: PremiumViewModel = hiltViewModel()
+        val state by viewModel.state.collectAsStateWithLifecycle()
+        PremiumScreen(state, viewModel::select, viewModel::buy, viewModel::load, onBack)
     }
     composable(DoodleFlowRoutes.PERMISSIONS) {
         val viewModel: SettingsViewModel = hiltViewModel()

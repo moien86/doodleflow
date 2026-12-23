@@ -3,6 +3,7 @@ const LABELS: Record<string, string> = {
   SKETCH: 'Sketch', LINE_ART: 'Line Art', PENCIL: 'Pencil', ARTISTIC: 'Artistic',
   SIMPLE: 'Simple', MEDIUM: 'Medium', DETAILED: 'Detailed', HIGH_DETAIL: 'High Detail',
   COMPLETED: 'Completed', FAILED: 'Failed', CANCELLED: 'Cancelled', NOT_ENOUGH_TOKENS: 'Not enough tokens',
+  premium_monthly: '30 days', premium_yearly: '365 days',
   LOVE: 'Love', WORDS: 'Words', ANIMALS: 'Animals', CHARACTERS: 'Characters', FLOWERS: 'Flowers', NATURE: 'Nature',
 }
 export const label = (value: string) => LABELS[value] ?? value

@@ -8,7 +8,10 @@ import com.doodleflow.core.domain.engine.TraceStep
 import com.doodleflow.core.domain.repository.UsageRepository
 import com.doodleflow.core.model.UsageEvent
 import com.doodleflow.core.domain.pricing.TokenPricing
-import com.doodleflow.core.domain.pricing.TokenPolicy
+import com.doodleflow.core.domain.access.PlanOffer
+import com.doodleflow.core.domain.access.Premium
+import com.doodleflow.core.domain.access.PremiumPlan
+import com.doodleflow.core.domain.repository.PremiumRepository
 import com.doodleflow.core.domain.repository.DrawingRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TemplateRepository
@@ -60,6 +63,7 @@ class EditorViewModelTest {
     private val drawings = FakeDrawings()
     private val tokens = FakeTokens()
     private val settings = FakeSettings()
+    private val premium = FakePremium()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -74,8 +78,9 @@ class EditorViewModelTest {
             SavedStateHandle(mapOf(*arguments)),
             FakeTemplates,
             render,
-            GenerateDrawingUseCase(render, drawings, tokens, startup, TokenPolicy(), NoUsage),
+            GenerateDrawingUseCase(render, drawings, tokens, startup, premium, NoUsage),
             settings,
+            premium,
         )
         advanceUntilIdle()
         return viewModel
@@ -116,6 +121,20 @@ class EditorViewModelTest {
             engine.last,
         )
         assertEquals(100, tokens.balance.value.available)
+    }
+
+    @Test
+    fun premiumChoicesCanBeTriedButStayLockedUntilSubscribed() = runTest(dispatcher) {
+        premium.premium.value = Premium(isSold = true)
+        val viewModel = editor(photo)
+        assertEquals(false, viewModel.state.value.isLocked)
+        viewModel.selectQuality(DrawingQuality.ULTRA)
+        advanceUntilIdle()
+        assertEquals(true, viewModel.state.value.isLocked)
+        assertNotNull(viewModel.state.value.preview)
+        premium.premium.value = Premium(isSold = true, isActive = true)
+        advanceUntilIdle()
+        assertEquals(false, viewModel.state.value.isLocked)
     }
 
     @Test
@@ -257,6 +276,13 @@ private class FakeTokens : TokenRepository {
     override suspend fun releasePendingReservations() = 0
     override suspend fun expireStaleReservations(nowMillis: Long) = 0
     override suspend fun grantInitialBalance() = false
+}
+
+private class FakePremium : PremiumRepository {
+    override val premium = MutableStateFlow(Premium())
+    override suspend fun refresh() = Unit
+    override suspend fun offers(): List<PlanOffer> = emptyList()
+    override suspend fun buy(plan: PremiumPlan) = false
 }
 
 private object NoUsage : UsageRepository {

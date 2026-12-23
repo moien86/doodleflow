@@ -7,6 +7,7 @@ import { type Admin, Admins, SESSION_MILLIS } from './admins.js'
 import { Catalogue, InvalidTemplate, type Template, templateSchema } from './catalogue.js'
 import type { Database } from './database.js'
 import { CATEGORIES, OUTCOMES, QUALITIES, STYLES } from './domain.js'
+import { Premium, purchaseSchema, type StoreSettings } from './premium.js'
 import { type DrawingFilter, type Range, Statistics, type UserFilter } from './statistics.js'
 import { type Report, reportSchema, Usage } from './usage.js'
 
@@ -15,6 +16,10 @@ export interface Options {
   publicOrigin: string
   /** Folder with the built dashboard. */
   dashboard?: string
+  /** Without it, purchases are not checked. */
+  store?: StoreSettings
+  /** For requests to Myket. */
+  request?: typeof fetch
   now?: () => number
   logger?: boolean
   trustedProxies?: string
@@ -37,7 +42,7 @@ const page = { type: 'integer', minimum: 0, maximum: 100_000, default: 0 }
 const text = { type: 'string', maxLength: 64 }
 const query = (properties: object) => ({ querystring: { type: 'object', properties } })
 
-export async function buildApp({ db, publicOrigin, dashboard, now = Date.now, logger = false, trustedProxies = 'loopback' }: Options): Promise<FastifyInstance> {
+export async function buildApp({ db, publicOrigin, dashboard, store, request, now = Date.now, logger = false, trustedProxies = 'loopback' }: Options): Promise<FastifyInstance> {
   // Addresses of visitors are used for rate limits in memory, but never written down.
   const logs: FastifyServerOptions['logger'] = {
     serializers: { req: (request) => ({ method: request.method, url: request.url?.split('?')[0] }) },
@@ -50,6 +55,7 @@ export async function buildApp({ db, publicOrigin, dashboard, now = Date.now, lo
   const admins = new Admins(db, now)
   const usage = new Usage(db, now)
   const catalogue = new Catalogue(db, now)
+  const premium = new Premium(db, store, now, request)
   const statistics = new Statistics(db, now)
 
   await app.register(cookie)
@@ -97,6 +103,12 @@ export async function buildApp({ db, publicOrigin, dashboard, now = Date.now, lo
       const installation = installationOf(request)
       if (!installation || !usage.accept(installation.id, installation.secret, request.body)) return reply.code(401).send()
       return reply.code(204).send()
+    })
+
+    // 204: the plan runs. 402: it does not, or this is no purchase. Anything else tells the app to trust the store.
+    v1.post<{ Body: { receipt: string; signature: string } }>('/v1/purchases', { schema: { body: purchaseSchema } }, async (request, reply) => {
+      if (!premium.isConfigured) return reply.code(503).send()
+      return reply.code((await premium.check(request.body.receipt, request.body.signature)) ? 204 : 402).send()
     })
 
     v1.delete('/v1/usage', async (request, reply) => {
@@ -219,6 +231,10 @@ export async function buildApp({ db, publicOrigin, dashboard, now = Date.now, lo
         async (request) => statistics.drawings(request.query),
       )
       guarded.get<{ Querystring: Range }>('/api/qualities', { schema: query(range) }, async (request) => statistics.qualities(request.query))
+
+      guarded.get<{ Querystring: Range & { page: number } }>('/api/premium', { schema: query({ ...range, page }) }, async (request) =>
+        premium.overview(request.query),
+      )
 
       guarded.get<{ Querystring: Range }>('/api/templates', { schema: query(range) }, async (request) => {
         const use = statistics.templateUse(request.query)

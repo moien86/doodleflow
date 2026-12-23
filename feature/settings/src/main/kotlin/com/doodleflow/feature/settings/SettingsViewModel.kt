@@ -3,7 +3,9 @@ package com.doodleflow.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.doodleflow.core.domain.access.GestureDispatcher
+import com.doodleflow.core.domain.access.Premium
 import com.doodleflow.core.domain.repository.DrawingRepository
+import com.doodleflow.core.domain.repository.PremiumRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TokenRepository
 import com.doodleflow.core.domain.repository.UsageRepository
@@ -25,6 +27,7 @@ data class SettingsUiState(
     val storage: StorageUsage? = null,
     /** Whether this build has a server that statistics could go to. */
     val canShareUsage: Boolean = false,
+    val premium: Premium = Premium(),
 )
 
 data class StorageUsage(val drawings: Int, val bytes: Long)
@@ -36,6 +39,7 @@ class SettingsViewModel @Inject constructor(
     private val drawings: DrawingRepository,
     tokens: TokenRepository,
     private val usage: UsageRepository,
+    premium: PremiumRepository,
     dispatcher: GestureDispatcher,
 ) : ViewModel() {
     val state: StateFlow<SettingsUiState> = combine(
@@ -43,8 +47,9 @@ class SettingsViewModel @Inject constructor(
         tokens.observeBalance(),
         // Recomputed whenever a drawing is added or removed.
         drawings.observeProjects().map { StorageUsage(it.size, drawings.storageUsedBytes()) },
-    ) { preferences, balance, storage ->
-        SettingsUiState(preferences, balance.available, storage, usage.isAvailable)
+        premium.premium,
+    ) { preferences, balance, storage, access ->
+        SettingsUiState(preferences, balance.available, storage, usage.isAvailable, access)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(settings.settings.value))
 
     /** Null while loading. */

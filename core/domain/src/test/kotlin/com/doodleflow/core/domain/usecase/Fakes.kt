@@ -1,6 +1,10 @@
 package com.doodleflow.core.domain.usecase
 
 import com.doodleflow.core.common.DoodleFlowException
+import com.doodleflow.core.domain.access.PlanOffer
+import com.doodleflow.core.domain.access.Premium
+import com.doodleflow.core.domain.access.PremiumPlan
+import com.doodleflow.core.domain.repository.PremiumRepository
 import com.doodleflow.core.domain.engine.ImageProcessingEngine
 import com.doodleflow.core.domain.engine.TraceStage
 import com.doodleflow.core.domain.engine.TraceStep
@@ -121,6 +125,13 @@ class FakeImageEngine : ImageProcessingEngine {
         lastDetail = detail
         return template
     }
+}
+
+class FakePremium(access: Premium = Premium()) : PremiumRepository {
+    override val premium = MutableStateFlow(access)
+    override suspend fun refresh() = Unit
+    override suspend fun offers(): List<PlanOffer> = emptyList()
+    override suspend fun buy(plan: PremiumPlan) = false
 }
 
 internal class FakeUsage : UsageRepository {

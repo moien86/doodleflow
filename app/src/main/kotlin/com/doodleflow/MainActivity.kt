@@ -11,7 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.doodleflow.core.designsystem.component.LocalUnlimitedTokens
 import com.doodleflow.core.designsystem.theme.DoodleFlowTheme
-import com.doodleflow.core.domain.pricing.TokenPolicy
+import com.doodleflow.core.domain.repository.PremiumRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.UsageRepository
 import com.doodleflow.core.model.ThemeMode
@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: SettingsRepository
-    @Inject lateinit var tokens: TokenPolicy
+    @Inject lateinit var premium: PremiumRepository
     @Inject lateinit var usage: UsageRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,9 +37,15 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
-            CompositionLocalProvider(LocalUnlimitedTokens provides tokens.isUnlimited) {
+            val access by premium.premium.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalUnlimitedTokens provides access.isActive) {
                 DoodleFlowTheme(dark) { DoodleFlowApp(dark) }
             }
         }
+    }
+    override fun onStart() {
+        super.onStart()
+        // Premium can end or be bought elsewhere while the app is in the background.
+        lifecycleScope.launch { premium.refresh() }
     }
 }

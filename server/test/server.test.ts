@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { Admins } from '../src/admins.js'
@@ -61,9 +61,89 @@ function phone() {
   }
 }
 
+describe('premium', () => {
+  const keys = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const receipt = (more = {}) =>
+    JSON.stringify({ orderId: '1', packageName: 'com.doodleflow', productId: 'premium_monthly', purchaseTime: START, purchaseState: 0, purchaseToken: 'token-1', ...more })
+  const signature = (text: string) => sign('RSA-SHA1', Buffer.from(text), keys.privateKey).toString('base64')
+  const check = async (text: string, signed = signature(text)) =>
+    (await app.inject({ method: 'POST', url: '/v1/purchases', payload: { receipt: text, signature: signed } })).statusCode
+  let answer: () => Response
+  let asked: { url: string; token: string }[]
+
+  const open = async (accessToken?: string) => {
+    await app.close()
+    const publicKey = keys.publicKey
+    asked = []
+    app = await buildApp({
+      db, publicOrigin: ORIGIN, now: () => now,
+      store: { publicKey, packageName: 'com.doodleflow', accessToken, prices: { premium_monthly: 99_000 } },
+      request: async (url, init) => {
+        asked.push({ url: String(url), token: (init!.headers as Record<string, string>)['X-Access-Token']! })
+        return answer()
+      },
+    })
+  }
+
+  test('without a key nothing is decided', async () => {
+    expect(await check(receipt())).toBe(503)
+  })
+
+  test('only a running plan of this app with a real signature is accepted', async () => {
+    await open()
+    expect(await check(receipt())).toBe(204)
+    expect(await check(receipt({ purchaseTime: START + 1 }), signature(receipt()))).toBe(402)
+    expect(await check('no json', 'no signature')).toBe(402)
+    for (const wrong of [{ packageName: 'com.other' }, { productId: 'coins' }, { productId: 'constructor' }, { purchaseState: 1 }, { purchaseToken: '' }]) {
+      expect(await check(receipt(wrong)), JSON.stringify(wrong)).toBe(402)
+    }
+    now = START + 30 * DAY - 1
+    expect(await check(receipt())).toBe(204)
+    now += 1
+    expect(await check(receipt())).toBe(402)
+  })
+
+  test('a refund is found, and a silent Myket changes nothing', async () => {
+    await open('secret')
+    answer = () => new Response('busy', { status: 500 })
+    expect(await check(receipt())).toBe(204)
+    answer = () => Response.json({ purchaseState: 0 })
+    expect(await check(receipt())).toBe(204)
+    expect(asked[1]).toEqual({ url: 'https://developer.myket.ir/api/applications/com.doodleflow/purchases/products/premium_monthly/tokens/token-1', token: 'secret' })
+    answer = () => Response.json({ purchaseState: 1 })
+    expect(await check(receipt())).toBe(204)
+    expect(asked).toHaveLength(2)
+    now += DAY
+    expect(await check(receipt())).toBe(402)
+    expect(await check(receipt())).toBe(402)
+    const { get } = await signIn()
+    expect(await get('/api/premium')).toMatchObject({ active: 0, total: 1, current: { sales: 0, income: 0 }, items: [{ isRefunded: true }] })
+  })
+
+  test('the dashboard counts each purchase once', async () => {
+    await open()
+    await check(receipt())
+    await check(receipt())
+    await check(receipt({ purchaseToken: 'token-2', productId: 'premium_yearly' }))
+    await check(receipt({ purchaseToken: 'token-3', purchaseTime: START - 40 * DAY }))
+    const { get } = await signIn()
+    const data = await get('/api/premium?days=30')
+    expect(data).toMatchObject({ isConfigured: true, active: 2, total: 3, withoutPrice: 1, current: { sales: 2, income: 99_000 }, previous: { sales: 1, income: 99_000 } })
+    expect(data.items[2]).toMatchObject({ productId: 'premium_monthly', endsAt: START - 10 * DAY, price: 99_000 })
+  })
+
+  test('settings with mistakes stop the server', () => {
+    const base = { PUBLIC_URL: ORIGIN, MYKET_PUBLIC_KEY: keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64') }
+    expect(readConfig({ ...base, PRICE_MONTHLY: '99000' }).store).toMatchObject({ packageName: 'com.doodleflow', prices: { premium_monthly: 99_000 } })
+    expect(readConfig({ PUBLIC_URL: ORIGIN }).store).toBeUndefined()
+    expect(() => readConfig({ ...base, MYKET_PUBLIC_KEY: 'abc' })).toThrow('MYKET_PUBLIC_KEY')
+    expect(() => readConfig({ ...base, PRICE_MONTHLY: '99,000' })).toThrow('PRICE_MONTHLY')
+  })
+})
+
 describe('signing in', () => {
   test('nothing in the dashboard API is readable without a session', async () => {
-    for (const url of ['/api/me', '/api/overview', '/api/users', `/api/users/${randomUUID()}`, '/api/drawings', '/api/qualities', '/api/templates']) {
+    for (const url of ['/api/me', '/api/overview', '/api/users', `/api/users/${randomUUID()}`, '/api/drawings', '/api/qualities', '/api/templates', '/api/premium']) {
       expect((await app.inject(url)).statusCode, url).toBe(401)
       expect((await app.inject({ url, headers: { cookie: '__Host-doodleflow=guess' } })).statusCode, url).toBe(401)
     }

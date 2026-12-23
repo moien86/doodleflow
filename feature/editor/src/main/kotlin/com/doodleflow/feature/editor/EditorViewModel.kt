@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.doodleflow.core.common.DoodleFlowException
 import com.doodleflow.core.common.navigation.DoodleFlowRoutes
 import com.doodleflow.core.designsystem.component.label
+import com.doodleflow.core.domain.access.Premium
 import com.doodleflow.core.domain.pricing.TokenPricing
+import com.doodleflow.core.domain.repository.PremiumRepository
 import com.doodleflow.core.domain.repository.SettingsRepository
 import com.doodleflow.core.domain.repository.TemplateRepository
 import com.doodleflow.core.domain.usecase.DrawingSource
@@ -48,6 +50,7 @@ data class EditorUiState(
     val isRendering: Boolean = true,
     val error: String? = null,
     val styleThumbnails: Map<DrawingStyle, ProcessedDrawing> = emptyMap(),
+    val premium: Premium = Premium(),
     /** Non-null from tapping Generate until the result was handled. */
     val generation: GenerationState? = null,
 ) {
@@ -61,6 +64,8 @@ data class EditorUiState(
     }
     val complexities: List<DrawingComplexity> get() = source?.availableComplexities().orEmpty()
     val cost: Int get() = TokenPricing.costFor(complexity)
+    /** Can be tried out in the preview, but not generated. */
+    val isLocked: Boolean get() = source?.let { !premium.opens(it, quality) } ?: false
     val canGenerate: Boolean get() = preview != null && error == null && generation == null
 }
 
@@ -71,6 +76,7 @@ class EditorViewModel @Inject constructor(
     private val render: RenderDrawingUseCase,
     private val generateDrawing: GenerateDrawingUseCase,
     private val settings: SettingsRepository,
+    private val premium: PremiumRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(EditorUiState())
     val state: StateFlow<EditorUiState> = _state.asStateFlow()
@@ -80,6 +86,9 @@ class EditorViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settings.settings.collect { preferences -> _state.update { it.copy(speed = preferences.drawingSpeed) } }
+        }
+        viewModelScope.launch {
+            premium.premium.collect { access -> _state.update { it.copy(premium = access) } }
         }
         viewModelScope.launch {
             val source = loadSource(savedState)

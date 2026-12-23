@@ -110,7 +110,8 @@ nano /etc/doodleflow/server.env
 | `DATABASE` | Leave `/var/lib/doodleflow/doodleflow.db` |
 | `TRUSTED_PROXIES` | Only with cPanel: `loopback,` and the address of your VPS, e.g. `loopback,203.0.113.10` |
 
-There is no secret in this file: passwords are only in the database, as hashes.
+Passwords are only in the database, as hashes. The settings for selling Premium are explained in
+[SELLING.md](SELLING.md); `MYKET_ACCESS_TOKEN` is a secret, so keep this file readable for root only.
 
 ## 5. Create your account
 

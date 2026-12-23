@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { readPublicKey, type StoreSettings } from './premium.js'
 
 export interface Config {
   /** Origin of the dashboard, e.g. https://admin.example.com. Requests that change something must come from it. */
@@ -12,6 +13,8 @@ export interface Config {
   dashboard: string
   /** The catalogue that ships with the app; its templates are added to the database once. */
   catalogue: string
+  /** Missing while Premium is not sold. */
+  store?: StoreSettings
 }
 
 const inRepository = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url))
@@ -31,5 +34,22 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     database: env.DATABASE ?? inRepository('server/data/doodleflow.db'),
     dashboard: env.DASHBOARD ?? inRepository('admin/dist'),
     catalogue: env.CATALOGUE ?? inRepository('core/data/src/main/assets/templates.txt'),
+    store: readStore(env),
+  }
+}
+
+function readStore(env: NodeJS.ProcessEnv): StoreSettings | undefined {
+  if (!env.MYKET_PUBLIC_KEY) return undefined
+  const prices: Record<string, number> = {}
+  for (const [product, name] of [['premium_monthly', 'PRICE_MONTHLY'], ['premium_yearly', 'PRICE_YEARLY']] as const) {
+    if (!env[name]) continue
+    prices[product] = Number(env[name])
+    if (!Number.isSafeInteger(prices[product]) || prices[product] < 0) throw new Error(`${name} must be a whole number of Toman: ${env[name]}`)
+  }
+  return {
+    publicKey: readPublicKey(env.MYKET_PUBLIC_KEY),
+    packageName: env.PACKAGE_NAME ?? 'com.doodleflow',
+    accessToken: env.MYKET_ACCESS_TOKEN || undefined,
+    prices,
   }
 }
